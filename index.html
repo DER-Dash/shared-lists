@@ -57,7 +57,7 @@ header :focus-visible{outline-color:var(--on)}
   </div>
   <div id="tabs" role="tablist" aria-label="Your lists"></div>
 </header>
-<div id="fresh" role="status" hidden><p></p><button></button></div>
+<div id="fresh" role="status" hidden><p></p><button hidden>Not now</button><button></button></div>
 
 <style>
 main{background:var(--pat,none) center top/var(--size,auto) var(--page,var(--bg));flex:1;overflow-y:auto;overscroll-behavior:contain}
@@ -66,7 +66,7 @@ section{break-inside:avoid;margin-bottom:22px}
 #list h2{font-size:17px;padding-bottom:6px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;align-items:end;gap:8px}
 #list h2.late{color:var(--red);border-color:var(--red)}
 #list h2 button{min-height:44px;margin-block:-10px;background:none;padding-inline:8px;font-family:Figtree,system-ui,sans-serif;font-size:15px}
-#fresh{flex:none;display:flex;align-items:center;gap:12px;justify-content:space-between;background:var(--soft);border-bottom:1px solid var(--line);padding:8px max(16px,calc(50vw - 484px))}#fresh p{margin:0;font-size:16px}#fresh button{flex:none;background:var(--sun);color:var(--on)}.kb #fresh{display:none}
+#fresh{flex:none;display:flex;align-items:center;gap:12px;justify-content:space-between;background:var(--soft);border-bottom:1px solid var(--line);padding:8px max(16px,calc(50vw - 484px))}#fresh p{margin:0;font-size:16px}#fresh p{flex:1}#fresh button{flex:none;background:var(--sun);color:var(--on)}#fresh button:nth-of-type(1){background:none;color:var(--ink);padding-inline:6px}.kb #fresh{display:none}
 .row{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
 .row button{background:none;border-radius:0;font-weight:400;min-height:52px}
 .tick{padding:0 12px 0 2px;flex:none}
@@ -130,9 +130,10 @@ textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
 {
 /* ---------- Settings: the address of the Firebase Realtime Database ---------- */
 const DB='https://lists-44d87-default-rtdb.europe-west1.firebasedatabase.app';
+const RELAY='';   // Address of the Google Script that passes on notifications (google/Notifier.gs). Empty: notifications are hidden.
 
 /* ---------- Release: raise VER here, in version.json and in sw.js together ---------- */
-const VER=8,NEWS='You can now change the colours and background. Tap ⋯, then Change the look.';
+const VER=9,NEWS='When a list is open, you’ll now see a message when someone else adds to it.';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const KEY='shared-lists-1',preview=/claude/.test(location.hostname),isO=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
@@ -160,7 +161,7 @@ const aisleOf=t=>{const s=low(t);if(S.aisles[s])return S.aisles[s];if(/\bfrozen\
   let best=null;for(const[a,k,r]of WORDS)for(const m of s.matchAll(r)){const e=m.index+m[0].length;if(!best||e>best.e||e===best.e&&k.length>best.n)best={a,e,n:k.length}}return best?.a||OTHER};
 
 /* ---------- Saved on this device ---------- */
-let S={me:'',dev:'',look:{},cur:'',lists:{},aisles:{},freq:{}};
+let S={me:'',dev:'',look:{},bell:{},tell:{},cur:'',lists:{},aisles:{},freq:{}};
 const read=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(isO(j?.lists))S={...S,...j}}catch{}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const put=(o,path,v)=>{const p=path.split('/').filter(Boolean);if(p.some(k=>k==='__proto__'||k==='constructor'))return;const k=p.pop();for(const s of p){if(!isO(o[s])){if(v===null)return;o[s]={}}o=o[s]}if(v===null)delete o[k];else o[k]=clone(v)};
@@ -194,7 +195,7 @@ const flush=async id=>{const l=S.lists[id];if(!DB||!l?.shared||busy[id]||!Object
   const sent=clone(l.pend);
   try{const r=await fetch(url(id)+'?print=silent',{method:'PATCH',body:JSON.stringify(sent)});ok=r.ok;if(!ok)live='refused'}catch{live='off'}
   busy[id]=0;const n=S.lists[id];if(!n)return;
-  if(ok){for(const[p,v]of Object.entries(sent)){put(n.base,p,v);if(JSON.stringify(n.pend[p])===JSON.stringify(v))delete n.pend[p]}if(live!=='gone')live='on';save();draw();if(Object.keys(n.pend).length)flush(id)}
+  if(ok){for(const[p,v]of Object.entries(sent)){put(n.base,p,v);if(JSON.stringify(n.pend[p])===JSON.stringify(v))delete n.pend[p]}if(live!=='gone')live='on';save();draw();if(Object.keys(n.pend).length)flush(id);else send(id)}
   else{state();clearTimeout(retry);retry=setTimeout(flushAll,8000)}};
 const flushAll=()=>Object.keys(S.lists).forEach(flush);
 // Only the open list is live, so look the others up when the app is opened.
@@ -202,11 +203,11 @@ const refresh=()=>{for(const id in S.lists)if(DB&&S.lists[id].shared&&id!==S.cur
 const stop=()=>{es?.close();es=null;esId=''};
 const listen=()=>{const id=S.cur,l=cur();if(!DB||!l?.shared||document.hidden){stop();return}
   if(esId===id&&es&&es.readyState!==2)return;stop();esId=id;live='';const me=es=new EventSource(url(id));
-  const got=(e,merge)=>{const l=S.lists[id];if(me!==es||!l)return;let m;try{m=JSON.parse(e.data)}catch{return}if(!m)return;
+  const got=(e,merge)=>{const l=S.lists[id];if(me!==es||!l)return;let m;try{m=JSON.parse(e.data)}catch{return}if(!m)return;const had=view(l).items;
     if(m.path==='/'&&!merge){if(!isO(m.data)){live='gone';state();return}l.base=m.data}
     else if(merge)for(const[k,v]of Object.entries(m.data||{}))put(l.base,m.path+'/'+k,v);
     else put(l.base,m.path,m.data);
-    live='on';save();draw();enrol(id);flush(id)};
+    live='on';save();draw();enrol(id);flush(id);news(l,had);offerBell(id)};
   me.addEventListener('put',e=>got(e));me.addEventListener('patch',e=>got(e,true));
   me.onerror=()=>{if(me!==es)return;live='off';state();if(me.readyState===2)setTimeout(()=>me===es&&(stop(),listen()),8000)}};
 document.addEventListener('visibilitychange',()=>{listen();if(!document.hidden){draw();flushAll();refresh()}});
@@ -260,6 +261,7 @@ const add=text=>{const id=S.cur,v=view(cur()),o=K(v),todo=!o.shop,due=o.due&&whe
     else{const i={text:x.text,qty:x.qty,t:Date.now()+k,by:S.me};if(!todo)i.aisle=aisleOf(x.text);if(due)i.due=due;const iid=last='i'+rnd(10);ch['items/'+iid]=i;back['items/'+iid]=null;have.push({...i,id:iid})}n++});
   when='';
   if(n)write(id,ch);else{save();dates()}reveal()?.classList.add('fresh');
+  if(cur().shared)tell(id,Object.keys(ch).filter(k=>k.split('/').length===2).map(k=>k.slice(6)).concat(Object.keys(ch).filter(k=>k.endsWith('/done')).map(k=>k.split('/')[1])));
   if(n>1)toast(`Added ${n} items`,()=>write(id,back));else if(!n&&dup)toast(`${dup} is already on the list`)};
 // While the keyboard is up, the button says Done when the box is empty, and closes the keyboard.
 const touch=matchMedia('(pointer:coarse)').matches,typing=()=>touch&&document.activeElement===$('new');
@@ -316,11 +318,65 @@ const newList=()=>{open(`<form id="f"><h2>New list</h2><label>Name<input id="f-n
 
 $('opts').onclick=()=>{const id=S.cur,l=cur(),v=view(l);
   open(`<form id="f"><h2>List settings</h2><label>List name<input id="f-name" maxlength="60" required value="${esc(v.meta.name)}"></label>${kinds(K(v))}<label>Your name<input id="f-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="Shown on items you add"></label>
+  ${l.shared&&RELAY?`<label class="check"><input type="checkbox" id="f-bell"${S.bell[id]?' checked':''}>Notify me when someone adds something</label><p id="b-msg" role="alert"></p>`:''}
   <div class="btns end"><button type="button" class="bad" id="f-del">${l.shared?'Leave this list':'Delete list'}</button><button type="button" data-x>Cancel</button><button class="go">Save</button></div>${l.shared?'<p style="margin-top:12px">Leaving takes it off this device. Everyone else keeps it.</p>':''}<div class="btns end"><button type="button" id="f-look">Change the look of the app</button></div><p style="margin:12px 0 0;font-size:14px">App version ${VER}</p></form>`);
-  $('f-look').onclick=looks;$('f-del').onclick=()=>{shut();const old=S.lists[id],order=Object.keys(S.lists);if(old.shared&&DB){fetch(url(id)+'?print=silent',{method:'PATCH',body:JSON.stringify({['items/m'+S.dev]:null})}).catch(()=>{});put(old.base,'items/m'+S.dev,null)}delete S.lists[id];if(!Object.keys(S.lists).length)make('Shopping','shop');S.cur=Object.keys(S.lists)[0];save();draw();listen();
-    toast(`${l.shared?'Left':'Deleted'} ${v.meta.name}`,()=>{const n={};for(const k of order)if(k===id)n[k]=old;else if(S.lists[k])n[k]=S.lists[k];S.lists={...n,...S.lists};S.cur=id;save();draw();listen();enrol(id)})};
+  if($('f-bell'))$('f-bell').onchange=async()=>{const b=$('f-bell'),m=$('b-msg');b.disabled=true;m.textContent=b.checked?'Turning on…':'';const e=await bell(id,b.checked);b.disabled=false;b.checked=!!S.bell[id];m.textContent=e||(b.checked?'On. You’ll be told even when the app is closed.':'')};
+  $('f-look').onclick=looks;$('f-del').onclick=()=>{shut();const old=S.lists[id],order=Object.keys(S.lists);if(old.shared&&DB){fetch(url(id)+'?print=silent',{method:'PATCH',body:JSON.stringify(Object.fromEntries(mine(old).map(k=>['items/'+k,null])))}).catch(()=>{});for(const k of mine(old))put(old.base,'items/'+k,null)}delete S.lists[id];if(!Object.keys(S.lists).length)make('Shopping','shop');S.cur=Object.keys(S.lists)[0];save();draw();listen();
+    toast(`${l.shared?'Left':'Deleted'} ${v.meta.name}`,()=>{const n={};for(const k of order)if(k===id)n[k]=old;else if(S.lists[k])n[k]=S.lists[k];S.lists={...n,...S.lists};S.cur=id;save();draw();listen();enrol(id);keepBell()})};
   wireKind();$('f').onsubmit=e=>{e.preventDefault();const n=$('f-name').value.trim(),k=gotKind(),ch={};if(!n)return;S.me=$('f-me').value.trim();if(n!==v.meta.name)ch['meta/name']=n;
     if(k!==(v.meta.kind||'shop')){ch['meta/kind']=k;if($('f-kind').value==='shop')for(const i of items(v))if(!i.aisle)ch[`items/${i.id}/aisle`]=aisleOf(i.text)}shut();write(id,ch);for(const k in S.lists)enrol(k)}};
+
+/* ---------- Notifications ----------
+   A phone that wants them leaves its push address on the list, split into entries with no text.
+   Whoever adds something scrambles a message for each of those phones, and RELAY posts it on. */
+const enc=new TextEncoder(),b64=u=>{let s='';for(const x of new Uint8Array(u))s+=String.fromCharCode(x);return btoa(s)},b64u=u=>b64(u).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),un64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const join8=(...a)=>new Uint8Array(a.flatMap(x=>[...new Uint8Array(x)]));
+const canBell=()=>!preview&&'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const mine=l=>Object.keys(view(l).items).filter(k=>k==='m'+S.dev||k.startsWith('p'+S.dev));
+const subscribe=async()=>{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+  if(sub&&S.push?.e!==sub.endpoint){await sub.unsubscribe();sub=null}
+  if(!sub){const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign']),pub=await crypto.subtle.exportKey('raw',k.publicKey),d=(await crypto.subtle.exportKey('jwk',k.privateKey)).d;
+    sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:new Uint8Array(pub)});S.push={e:sub.endpoint,p:b64u(sub.getKey('p256dh')),a:b64u(sub.getKey('auth')),k:b64u(pub),d}}
+  save()};
+const leaveAddress=(id,on)=>{const l=S.lists[id];if(!l?.shared)return;const ch={},it=view(l).items,parts=on?JSON.stringify(S.push).match(/.{1,290}/g):[];
+  for(const k of mine(l))if(k[0]==='p'&&+k.slice(11)>=parts.length)ch['items/'+k]=null;
+  parts.forEach((x,i)=>{const k='p'+S.dev+i;if(it[k]?.note!==x)ch['items/'+k]={note:x,t:Date.now()}});if(Object.keys(ch).length)write(id,ch)};
+// Returns a message if it couldn't be done.
+const bell=async(id,on)=>{if(!on){S.bell[id]=false;save();leaveAddress(id,false);return''}
+  if(!canBell())return/iPhone|iPad/.test(navigator.userAgent)?'On an iPhone, add the app to your Home Screen first, then open it from there and try again.':'This browser can’t show notifications.';
+  if(await Notification.requestPermission()!=='granted')return'Notifications are blocked. Allow them for this app in your phone’s settings, then try again.';
+  try{await subscribe()}catch{return'Couldn’t turn on notifications. Check your signal and try again.'}
+  S.bell[id]=true;save();leaveAddress(id,true);return''};
+const keepBell=async()=>{const on=Object.keys(S.bell).filter(k=>S.bell[k]&&S.lists[k]);if(!RELAY||!on.length||!canBell()||Notification.permission!=='granted')return;try{await subscribe();on.forEach(k=>leaveAddress(k,true))}catch{}};
+const offerBell=id=>{const l=S.lists[id];if(!RELAY||!canBell()||Notification.permission==='denied'||S.noBell||id in S.bell||!people(l)||!$('fresh').hidden)return;const hide=()=>$('fresh').hidden=true;
+  note(`Be told when someone adds to ${view(l).meta.name}?`,'Turn on',async()=>{hide();const e=await bell(id,true);toast(e||'Notifications are on')},()=>{S.noBell=true;save();hide()})};
+const some=n=>n.length>3?n.slice(0,2).join(', ')+` and ${n.length-2} more`:n.length>1?n.slice(0,-1).join(', ')+' and '+n.at(-1):n[0];
+// While the list is open, say what just arrived.
+const news=(l,had)=>{const n=items(view(l)).filter(i=>i.id[0]==='i'&&!had[i.id]);if(n.length&&($('toast').hidden||!undo)&&!document.hidden)toast(`${n[0].by||'Someone'} added ${some(n.map(i=>i.text))}`)};
+const waits={},tell=(id,ids)=>{if(!RELAY||!ids.length)return;const q=S.tell[id]||={ids:[],t:0};q.ids.push(...ids);q.t=Date.now();save();clearTimeout(waits[id]);waits[id]=setTimeout(()=>{waits[id]=0;send(id)},4000)};
+const seal=async(to,text)=>{const E={name:'ECDH',namedCurve:'P-256'},ua=un64(to.p),k=await crypto.subtle.generateKey(E,true,['deriveBits']),as=await crypto.subtle.exportKey('raw',k.publicKey);
+  const hk=async(salt,ikm,info,n)=>crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},await crypto.subtle.importKey('raw',ikm,'HKDF',false,['deriveBits']),n*8);
+  const sec=await crypto.subtle.deriveBits({name:'ECDH',public:await crypto.subtle.importKey('raw',ua,E,false,[])},k.privateKey,256),ikm=await hk(un64(to.a),sec,join8(enc.encode('WebPush: info\0'),ua,as),32),salt=crypto.getRandomValues(new Uint8Array(16));
+  const key=await crypto.subtle.importKey('raw',await hk(salt,ikm,enc.encode('Content-Encoding: aes128gcm\0'),16),'AES-GCM',false,['encrypt']),iv=await hk(salt,ikm,enc.encode('Content-Encoding: nonce\0'),12);
+  const body=join8(salt,[0,0,16,0,65],as,await crypto.subtle.encrypt({name:'AES-GCM',iv},key,join8(enc.encode(text),[2])));
+  const pub=un64(to.k),sign=await crypto.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x:b64u(pub.slice(1,33)),y:b64u(pub.slice(33,65)),d:to.d},{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+  const J=o=>b64u(enc.encode(JSON.stringify(o))),t=J({typ:'JWT',alg:'ES256'})+'.'+J({aud:new URL(to.e).origin,exp:Math.floor(Date.now()/1000)+43200,sub:location.origin+location.pathname});
+  return{url:to.e,auth:`vapid t=${t}.${b64u(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},sign,enc.encode(t)))}, k=${to.k}`,body:b64(body)}};
+const sending={},send=async id=>{const l=S.lists[id],q=S.tell[id];if(!RELAY||!l||!q||waits[id]||sending[id]||busy[id]||Object.keys(l.pend).length)return;
+  sending[id]=1;delete S.tell[id];save();
+  try{const v=view(l),n=[...new Set(q.ids)].map(i=>v.items[i]).filter(i=>i?.text&&!i.done).map(i=>i.text),to={};
+    for(const[k,i]of Object.entries(v.items)){const m=/^p(\w{10})(\d)$/.exec(k);if(m&&m[1]!==S.dev&&i?.note)(to[m[1]]||=[])[m[2]]=i.note}
+    if(n.length&&Date.now()-q.t<864e5&&Object.keys(to).length){const text=JSON.stringify({id,title:v.meta.name,body:`${S.me||'Someone'} added ${some(n)}`.slice(0,900)}),push=[],who=[];
+      for(const[d,x]of Object.entries(to))try{push.push(await seal(JSON.parse(x.join('')),text));who.push(d)}catch{}
+      if(push.length){const j=await(await fetch(RELAY,{method:'POST',body:JSON.stringify({push})})).json(),ch={};
+        // Phones that have since turned notifications off or removed the app.
+        (j.codes||[]).forEach((c,i)=>{if(c===404||c===410)to[who[i]].forEach((_,n)=>ch[`items/p${who[i]}${n}`]=null)});if(Object.keys(ch).length)write(id,ch)}}
+  }catch{S.tell[id]={ids:[...q.ids,...(S.tell[id]?.ids||[])],t:q.t};save()}
+  sending[id]=0};
+const sendAll=()=>Object.keys(S.tell).forEach(send);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const k in S.tell){clearTimeout(waits[k]);waits[k]=0}sendAll()});
+const show=id=>{if(!S.lists[id])return;if(D.open)shut();S.cur=id;save();draw();listen()};
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.open)show(e.data.open)});
 
 /* ---------- Sharing ---------- */
 const asText=(v,all)=>{const o=K(v),line=(i,b)=>`${b} ${i.text}${i.qty>1?' x'+i.qty:''}${[o.due&&i.due&&nice(i.due),i.who,i.note].filter(Boolean).map(s=>` (${s})`).join('')}`;
@@ -396,8 +452,8 @@ const looks=()=>{const{c}=shade(),P=n=>`aria-pressed="${n}"`,back=S.look.back||'
       localStorage.setItem(PHOTO,v.toDataURL('image/jpeg',.72));if(D.classList.contains('look')&&D.open)set({back:'Photo'});else{S.look.back='Photo';save();paint()}}catch{say('Couldn’t use that photo. Try another one.')}finally{if(u)URL.revokeObjectURL(u)}}};
 
 /* ---------- Updates ---------- */
-const note=(t,b,f)=>{const e=$('fresh');e.firstChild.textContent=t;e.lastChild.textContent=b;e.lastChild.onclick=f;e.hidden=false};
-const update=async()=>{const b=$('fresh').lastChild;b.disabled=true;b.textContent='Updating…';try{await(await navigator.serviceWorker?.getRegistration())?.update();await fetch(location.pathname,{cache:'reload'})}catch{}location.reload()};
+const note=(t,b,f,no)=>{const e=$('fresh');e.children[1].hidden=!no;e.children[1].onclick=no;e.firstChild.textContent=t;e.lastChild.textContent=b;e.lastChild.onclick=f;e.hidden=false};
+const update=async()=>{const b=$('fresh').lastChild;b.disabled=true;b.textContent='Updating…';setTimeout(()=>location.reload(),5000);try{await(await navigator.serviceWorker?.getRegistration())?.update()}catch{}location.reload()};
 let looked=0;
 const check=async()=>{if(preview||document.hidden||Date.now()-looked<60000)return;looked=Date.now();try{const j=await(await fetch('version.json?'+looked,{cache:'no-store'})).json();if(j.v>VER)note('A new version is ready.','Update now',update)}catch{}};
 document.addEventListener('visibilitychange',check);addEventListener('online',check);setInterval(check,600000);
@@ -413,11 +469,11 @@ const join=async id=>{
   D.addEventListener('close',()=>start(),{once:true});
   $('f').onsubmit=e=>{e.preventDefault();S.me=$('f-me').value.trim();S.lists[id]={shared:true,base:b,pend:{}};S.cur=id;save();shut();draw();enrol(id);listen()}};
 const start=()=>{if(!Object.keys(S.lists).length){S.cur=make('Shopping','shop');make('To do','todo')}if(!S.lists[S.cur])S.cur=Object.keys(S.lists)[0];save();draw();listen()};
-const hash=()=>{const m=/^#join-([A-Za-z0-9]{22})$/.exec(location.hash);if(!m)return false;try{history.replaceState(null,'',location.pathname+location.search)}catch{}join(m[1]);return true};
+const hash=()=>{const o=/^#open-([A-Za-z0-9]{22})$/.exec(location.hash);if(o){try{history.replaceState(null,'',location.pathname)}catch{}show(o[1]);return false}const m=/^#join-([A-Za-z0-9]{22})$/.exec(location.hash);if(!m)return false;try{history.replaceState(null,'',location.pathname+location.search)}catch{}join(m[1]);return true};
 addEventListener('hashchange',hash);
 read();if(Object.keys(S.lists).length&&S.ver!==VER)note('Updated. '+NEWS,'OK',()=>$('fresh').hidden=true);S.ver=VER;paint();if(!S.dev)S.dev=rnd(10);if(Object.keys(S.lists).length)start();if(!hash()&&!Object.keys(S.lists).length)start();
 flushAll();refresh();check();
-if(!preview&&'serviceWorker'in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.()}
+if(!preview&&'serviceWorker'in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{});keepBell();sendAll();navigator.storage?.persist?.()}
 }
 </script>
 </body>
