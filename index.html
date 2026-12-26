@@ -46,6 +46,7 @@ header :focus-visible{outline-color:var(--on)}
 #tabs [aria-selected=true]{background:var(--bg);color:var(--ink)}
 /* Keyboard open: keep the tabs and give the rest of the space to the list */
 .kb header{padding-top:4px}.kb .top{display:none}.kb #tabs{margin-top:0}.kb #list{padding-block:10px}.kb section{margin-bottom:14px}.kb footer{padding-block:8px}.kb #toast{bottom:74px}
+#tabs{align-items:flex-end}#tabs button{display:inline-grid;grid-template-columns:auto auto;justify-content:start;align-content:center;gap:0 8px}#tabs small{grid-column:1/-1;text-align:start;font-size:13px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:-3px}.kb #tabs small{display:none}
 #tabs b{font-size:14px;font-weight:600;opacity:.75}
 </style>
 <header>
@@ -100,6 +101,8 @@ label{display:block;font-weight:600;font-size:15px;margin-bottom:14px}
 label>input,label>select{margin-top:4px;font-weight:400;font-size:17px}
 .check{display:flex;align-items:center;gap:10px;font-weight:400}.check input{width:22px;min-height:22px;height:22px;margin:0;accent-color:var(--on)}
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btns>*{flex:1 1 auto}
+.pick{display:block;width:100%;text-align:start;padding:14px 16px;margin-bottom:10px}.pick b{display:block;font-size:18px}.pick span{font-weight:400;font-size:15px}
+ol{margin:0 0 16px;padding-left:22px}li{margin-bottom:4px}
 .end{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
 textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
@@ -142,7 +145,7 @@ const aisleOf=t=>{const s=low(t);if(S.aisles[s])return S.aisles[s];if(/\bfrozen\
   let best=null;for(const[a,k,r]of WORDS)for(const m of s.matchAll(r)){const e=m.index+m[0].length;if(!best||e>best.e||e===best.e&&k.length>best.n)best={a,e,n:k.length}}return best?.a||OTHER};
 
 /* ---------- Saved on this device ---------- */
-let S={me:'',cur:'',lists:{},aisles:{},freq:{}};
+let S={me:'',dev:'',cur:'',lists:{},aisles:{},freq:{}};
 const read=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(isO(j?.lists))S={...S,...j}}catch{}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const put=(o,path,v)=>{const p=path.split('/').filter(Boolean);if(p.some(k=>k==='__proto__'||k==='constructor'))return;const k=p.pop();for(const s of p){if(!isO(o[s])){if(v===null)return;o[s]={}}o=o[s]}if(v===null)delete o[k];else o[k]=clone(v)};
@@ -159,6 +162,13 @@ const write=(id,ch)=>{const l=S.lists[id];if(!l)return;
     if(up){if(isO(l.pend[up]))put(l.pend[up],p.slice(up.length+1),v)}else l.pend[p]=v}
   save();draw();if(l.shared)flush(id)};
 
+/* ---------- Who is on a list ----------
+   Each phone leaves its name on a shared list as an entry with no text, so it never shows as an item. */
+const enrol=id=>{const l=S.lists[id];if(!l?.shared)return;const k='m'+S.dev,m=view(l).items[k];if(m?.by!==S.me)write(id,{['items/'+k]:{by:S.me,t:Date.now()}})};
+const people=l=>{const o=Object.entries(view(l).items).filter(([k,i])=>k[0]==='m'&&k!=='m'+S.dev&&isO(i)&&!i.text).map(([,i])=>String(i.by||''));
+  const n=[...new Set(o.filter(x=>x&&low(x)!==low(S.me)))],x=o.filter(x=>!x).length;if(x)n.push(x===1&&!n.length?'1 other person':x===1?'1 other':x+' others');
+  return n.length>1?n.slice(0,-1).join(', ')+' and '+n.at(-1):n[0]||''};
+
 /* ---------- Live sync ---------- */
 const url=id=>`${DB.replace(/\/+$/,'')}/lists/${id}.json`,busy={};
 let es,esId='',live='',retry;
@@ -169,6 +179,8 @@ const flush=async id=>{const l=S.lists[id];if(!DB||!l?.shared||busy[id]||!Object
   if(ok){for(const[p,v]of Object.entries(sent)){put(n.base,p,v);if(JSON.stringify(n.pend[p])===JSON.stringify(v))delete n.pend[p]}if(live!=='gone')live='on';save();draw();if(Object.keys(n.pend).length)flush(id)}
   else{state();clearTimeout(retry);retry=setTimeout(flushAll,8000)}};
 const flushAll=()=>Object.keys(S.lists).forEach(flush);
+// Only the open list is live, so look the others up when the app is opened.
+const refresh=()=>{for(const id in S.lists)if(DB&&S.lists[id].shared&&id!==S.cur)fetch(url(id)).then(r=>r.ok?r.json():null).then(b=>{const l=S.lists[id];if(l&&id!==esId&&isO(b?.meta)){l.base=b;save();draw()}}).catch(()=>{})};
 const stop=()=>{es?.close();es=null;esId=''};
 const listen=()=>{const id=S.cur,l=cur();if(!DB||!l?.shared||document.hidden){stop();return}
   if(esId===id&&es&&es.readyState!==2)return;stop();esId=id;live='';const me=es=new EventSource(url(id));
@@ -176,10 +188,10 @@ const listen=()=>{const id=S.cur,l=cur();if(!DB||!l?.shared||document.hidden){st
     if(m.path==='/'&&!merge){if(!isO(m.data)){live='gone';state();return}l.base=m.data}
     else if(merge)for(const[k,v]of Object.entries(m.data||{}))put(l.base,m.path+'/'+k,v);
     else put(l.base,m.path,m.data);
-    live='on';save();draw();flush(id)};
+    live='on';save();draw();enrol(id);flush(id)};
   me.addEventListener('put',e=>got(e));me.addEventListener('patch',e=>got(e,true));
   me.onerror=()=>{if(me!==es)return;live='off';state();if(me.readyState===2)setTimeout(()=>me===es&&(stop(),listen()),8000)}};
-document.addEventListener('visibilitychange',()=>{listen();if(!document.hidden){draw();flushAll()}});
+document.addEventListener('visibilitychange',()=>{listen();if(!document.hidden){draw();flushAll();refresh()}});
 addEventListener('online',()=>{stop();listen();flushAll()});
 addEventListener('offline',()=>{live='off';state()});
 addEventListener('storage',e=>{if(e.key===KEY){const c=S.cur;read();if(S.lists[c])S.cur=c;draw()}});
@@ -188,8 +200,9 @@ addEventListener('storage',e=>{if(e.key===KEY){const c=S.cur;read();if(S.lists[c
 const TICK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
 const BASKET='<svg viewBox="0 0 24 24"><path d="M3 10h18l-2 10H5z"/><path d="M7 10l4-7M17 10l-4-7M9 13.5v3M12 13.5v3M15 13.5v3"/></svg>',PAD='<svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.5v3M15 2.5v3M8 10l1 1 2-2M13 10h3M8 15l1 1 2-2M13 15h3"/></svg>';
 const state=()=>{const l=cur();if(!l)return;const n=Object.keys(l.pend).length;
-  $('state').textContent=!l.shared?(preview?'Preview: saved on this device only':'Only on this device')
-    :live==='on'&&!n?'Shared, up to date':live==='gone'?'This list is no longer online. Your copy is safe here.':live==='refused'?'Couldn’t save the last change online. Trying again.':live==='off'||!navigator.onLine?'Offline, will catch up':'Shared, updating…'};
+  const w=people(l),who=w?'Shared with '+w:'Shared, nobody has joined yet';
+  $('state').textContent=!l.shared?(preview?'Preview: saved on this device only':'Only you can see this list')
+    :live==='on'&&!n?who:live==='gone'?'This list is no longer online. Your copy is safe here.':live==='refused'?'Couldn’t save the last change online. Trying again.':live==='off'||!navigator.onLine?who+'. Offline, will catch up.':who+'. Updating…'};
 const nice=d=>{if(d===day())return'Today';if(d===day(1))return'Tomorrow';if(d===day(-1))return'Yesterday';const x=new Date(d+'T12:00');return isNaN(x)?'':x.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})};
 const groups=v=>{const open=items(v).filter(i=>!i.done).sort((a,b)=>(a.t||0)-(b.t||0));
   if(v.meta.kind!=='todo')return AISLES.map(a=>[a,open.filter(i=>(AISLES.includes(i.aisle)?i.aisle:OTHER)===a)]).filter(g=>g[1].length);
@@ -201,7 +214,7 @@ const row=(i,todo)=>{const sub=[todo&&i.due&&i.due!==day()&&nice(i.due),i.who&&'
 const draw=()=>{const l=cur();if(!l)return;const v=view(l),todo=v.meta.kind==='todo',all=items(v),done=all.filter(i=>i.done).sort((a,b)=>(b.done||0)-(a.done||0));
   $('title').textContent=v.meta.name||'List';state();
   const keep=$('tabs').scrollLeft;
-  $('tabs').innerHTML=Object.entries(S.lists).map(([id,x])=>{const w=view(x),n=items(w).filter(i=>!i.done).length;return`<button role="tab" data-id="${esc(id)}" aria-selected="${id===S.cur}"><span>${esc(w.meta.name||'List')}</span>${n?`<b>${n}</b>`:''}</button>`}).join('')+'<button data-new aria-label="New list"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>';
+  $('tabs').innerHTML=Object.entries(S.lists).map(([id,x])=>{const w=view(x),n=items(w).filter(i=>!i.done).length;return`<button role="tab" data-id="${esc(id)}" aria-selected="${id===S.cur}"><span>${esc(w.meta.name||'List')}</span>${n?`<b>${n}</b>`:''}${x.shared&&people(x)?`<small>with ${esc(people(x))}</small>`:''}</button>`}).join('')+'<button data-new aria-label="New list"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>';
   $('tabs').scrollLeft=keep;
   $('list').innerHTML=(groups(v).map(([g,x])=>`<section><h2${g==='Overdue'?' class="late"':''}>${g}</h2>${x.map(i=>row(i,todo)).join('')}</section>`).join('')
     ||`<div class="empty">${todo?PAD:BASKET}<h2 id="e">${done.length?'All done':todo?'Nothing to do yet':'Nothing to buy yet'}</h2><p>${done.length?'Everything on this list is ticked off.':todo?'Add a job below. Tap it afterwards to give it a date or a person.':'Type an item below, or several with commas. You can also paste a whole list from WhatsApp.'}</p></div>`)
@@ -277,34 +290,42 @@ const newList=()=>{open(`<form id="f"><h2>New list</h2><label>Name<input id="f-n
 $('opts').onclick=()=>{const id=S.cur,l=cur(),v=view(l);
   open(`<form id="f"><h2>List settings</h2><label>List name<input id="f-name" maxlength="60" required value="${esc(v.meta.name)}"></label>${kinds(v.meta.kind)}<label>Your name<input id="f-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="Shown on items you add"></label>
   <div class="btns end"><button type="button" class="bad" id="f-del">${l.shared?'Leave this list':'Delete list'}</button><button type="button" data-x>Cancel</button><button class="go">Save</button></div>${l.shared?'<p style="margin-top:12px">Leaving takes it off this device. Everyone else keeps it.</p>':''}</form>`);
-  $('f-del').onclick=()=>{shut();const old=S.lists[id],order=Object.keys(S.lists);delete S.lists[id];if(!Object.keys(S.lists).length)make('Shopping','shop');S.cur=Object.keys(S.lists)[0];save();draw();listen();
-    toast(`${l.shared?'Left':'Deleted'} ${v.meta.name}`,()=>{const n={};for(const k of order)if(k===id)n[k]=old;else if(S.lists[k])n[k]=S.lists[k];S.lists={...n,...S.lists};S.cur=id;save();draw();listen()})};
+  $('f-del').onclick=()=>{shut();const old=S.lists[id],order=Object.keys(S.lists);if(old.shared&&DB){fetch(url(id)+'?print=silent',{method:'PATCH',body:JSON.stringify({['items/m'+S.dev]:null})}).catch(()=>{});put(old.base,'items/m'+S.dev,null)}delete S.lists[id];if(!Object.keys(S.lists).length)make('Shopping','shop');S.cur=Object.keys(S.lists)[0];save();draw();listen();
+    toast(`${l.shared?'Left':'Deleted'} ${v.meta.name}`,()=>{const n={};for(const k of order)if(k===id)n[k]=old;else if(S.lists[k])n[k]=S.lists[k];S.lists={...n,...S.lists};S.cur=id;save();draw();listen();enrol(id)})};
   $('f').onsubmit=e=>{e.preventDefault();const n=$('f-name').value.trim(),k=$('f-kind').value,ch={};if(!n)return;S.me=$('f-me').value.trim();if(n!==v.meta.name)ch['meta/name']=n;
-    if(k!==(v.meta.kind||'shop')){ch['meta/kind']=k;if(k==='shop')for(const i of items(v))if(!i.aisle)ch[`items/${i.id}/aisle`]=aisleOf(i.text)}shut();write(id,ch)}};
+    if(k!==(v.meta.kind||'shop')){ch['meta/kind']=k;if(k==='shop')for(const i of items(v))if(!i.aisle)ch[`items/${i.id}/aisle`]=aisleOf(i.text)}shut();write(id,ch);for(const k in S.lists)enrol(k)}};
 
 /* ---------- Sharing ---------- */
 const asText=(v,all)=>{const todo=v.meta.kind==='todo',line=(i,b)=>`${b} ${i.text}${i.qty>1?' x'+i.qty:''}${[todo&&i.due&&nice(i.due),i.who,i.note].filter(Boolean).map(s=>` (${s})`).join('')}`;
   const g=groups(v),d=items(v).filter(i=>i.done);
   return[`*${v.meta.name}*`,...g.map(([n,x])=>(g.length>1||n!=='No date'&&n!==OTHER?`*${n}*\n`:'')+x.map(i=>line(i,'☐')).join('\n')),...(all&&d.length?['*Ticked off*\n'+d.map(i=>line(i,'✅')).join('\n')]:[])].join('\n\n')};
-const ways=(k,subject)=>`<div class="btns" data-ways="${k}" data-s="${esc(subject)}"><a class="btn go" data-w="wa" target="_blank" rel="noopener">WhatsApp</a>${navigator.share&&!preview?'<button type="button" data-w="more">Other apps</button>':'<a class="btn" data-w="sms">Text</a><a class="btn" data-w="mail">Email</a>'}<button type="button" data-w="copy">Copy</button></div>`;
+const ways=(k,subject)=>`<div class="btns" data-ways="${k}" data-s="${esc(subject)}"><a class="btn go" data-w="wa" target="_blank" rel="noopener">WhatsApp</a>${navigator.share&&!preview?'<button type="button" data-w="more">Other apps</button>':'<a class="btn" data-w="sms">Text</a><a class="btn" data-w="mail">Email</a>'}<button type="button" data-w="copy">${k==='inv'?'Copy link':'Copy'}</button></div>`;
 const wire=(k,get)=>{const w=D.querySelector(`[data-ways=${k}]`),s=w.dataset.s,set=()=>{const t=encodeURIComponent(get());for(const[n,h]of[['wa','https://wa.me/?text='+t],['sms','sms:?&body='+t],['mail',`mailto:?subject=${encodeURIComponent(s)}&body=${t}`]]){const a=w.querySelector(`[data-w=${n}]`);if(a)a.href=h}};set();
   w.onclick=async e=>{const b=e.target.closest('[data-w]');if(b?.dataset.w==='copy'){let ok=true;try{await navigator.clipboard.writeText(get())}catch{ok=false}b.textContent=ok?'Copied':'Couldn’t copy'}
     if(b?.dataset.w==='more')navigator.share({title:s,text:get()}).catch(()=>{})};return set};
 const link=id=>location.origin+location.pathname+'#join-'+id;
-const sharing=()=>{const id=S.cur,l=cur(),v=view(l),name=v.meta.name;
-  open(`<h2>Share ${esc(name)}</h2><h3 style="margin-top:0">Keep it in sync</h3><div id="inv"></div>
-  <h3>Send a copy</h3><p>A plain message. It won’t change if the list does.</p><textarea id="s-text" rows="7" aria-label="Message"></textarea>
-  <label class="check"><input type="checkbox" id="s-all">Include ticked items</label>${ways('copy',name)}<div class="btns end"><button data-x>Close</button></div>`);
-  const T=$('s-text'),fill=()=>{T.value=asText(view(S.lists[id]),$('s-all').checked)};fill();const set=wire('copy',()=>T.value);T.oninput=set;$('s-all').onchange=()=>{fill();set()};
-  const invite=()=>{const I=$('inv');
-    if(!DB){I.innerHTML=`<p>${preview?'Live sharing is switched off in this preview.':'Live sharing isn’t set up yet.'} You can still send a copy below.</p>`;return}
-    if(S.lists[id].shared){I.innerHTML='<p>Anyone with this invite can see and change the list. They don’t need an account.</p>'+ways('inv',name);wire('inv',()=>`Join my “${name}” list. Tap to open it, no account needed:\n${link(id)}`);return}
-    I.innerHTML=`<p>Everyone you invite sees changes straight away. This puts the list online, open to anyone who has its private link.</p><form id="i"><label>Your name<input id="i-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="So people know who added what"></label><button class="go">Create invite link</button><p id="i-msg" role="alert" style="margin-top:10px"></p></form>`;
-    $('i').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;S.me=$('i-me').value.trim();const l=S.lists[id];
-      l.shared=true;const sent=clone(l.base);let ok=false;try{ok=(await fetch(url(id)+'?print=silent',{method:'PUT',body:JSON.stringify(sent)})).ok}catch{}
-      if(!ok){l.shared=false;for(const[p,x]of Object.entries(l.pend))put(l.base,p,x);l.pend={};b.disabled=false;$('i-msg').textContent='Couldn’t reach the sharing service. Check your signal and try again.';save();return}
-      save();draw();listen();flush(id);invite()}};
-  invite()};
+const BACK='<div class="btns end"><button type="button" id="back">Back</button><button type="button" data-x>Done</button></div>';
+const sharing=()=>{const id=S.cur,l=cur(),name=view(l).meta.name,w=l.shared&&people(l);
+  open(`<h2>Share ${esc(name)}</h2><p>This shares ${esc(name)} only. Your other lists stay private.</p>${w?`<p><b>Shared with ${esc(w)}</b></p>`:''}
+  <button class="pick go" id="p-live"><b>${w?'Invite someone else':'Share the live list'}</b><span>You all use the same list and see each other’s changes.</span></button>
+  <button class="pick" id="p-copy"><b>Send a copy as a message</b><span>Just the text, as it is now. It won’t update.</span></button><div class="btns"><button data-x>Cancel</button></div>`);
+  $('p-live').onclick=()=>invite(id);$('p-copy').onclick=()=>copyOf(id)};
+const copyOf=id=>{const name=view(S.lists[id]).meta.name;open(`<h2>Send a copy</h2><p>You can change the wording before you send it.</p><textarea id="s-text" rows="8" aria-label="Message"></textarea>
+  <label class="check"><input type="checkbox" id="s-all">Include ticked items</label>${ways('copy',name)}${BACK}`);
+  $('back').onclick=sharing;const T=$('s-text'),fill=()=>{T.value=asText(view(S.lists[id]),$('s-all').checked)};fill();const set=wire('copy',()=>T.value);T.oninput=set;$('s-all').onchange=()=>{fill();set()}};
+const invite=id=>{const name=view(S.lists[id]).meta.name;
+  if(!DB||preview){open(`<h2>Share the live list</h2><p>Live sharing is switched off here.</p>${BACK}`);$('back').onclick=sharing;return}
+  if(S.lists[id].shared&&S.me){open(`<h2>Send the invite</h2><ol><li>Choose how to send it, then pick the person.</li><li>They tap the link in your message.</li><li>They type their name and tap <b>Join list</b>.</li></ol>${ways('inv',name)}
+    <p style="margin-top:14px">You’ll see “with” and their name on the list once they join. Anyone who has the link can join, so only send it to people you trust.</p>${BACK}`);
+    $('back').onclick=sharing;wire('inv',()=>`Join my “${name}” list:\n${link(id)}\n\nTap the link, type your name, then tap Join list. No account needed.`);return}
+  open(`<form id="i"><h2>What’s your name?</h2><p>The people you share with will see it.</p><label>Your name<input id="i-me" maxlength="40" autocomplete="given-name" required value="${esc(S.me)}"></label><p id="i-msg" role="alert"></p><div class="btns"><button type="button" id="back">Back</button><button class="go">Next</button></div></form>`);
+  $('back').onclick=sharing;
+  const go=async()=>{const b=D.querySelector('.go');b.disabled=true;b.textContent='Getting the link…';const l=S.lists[id];
+    if(!l.shared){l.shared=true;const sent=clone(l.base);let ok=false;try{ok=(await fetch(url(id)+'?print=silent',{method:'PUT',body:JSON.stringify(sent)})).ok}catch{}
+      if(!ok){l.shared=false;for(const[p,x]of Object.entries(l.pend))put(l.base,p,x);l.pend={};save();b.disabled=false;b.textContent='Try again';$('i-msg').textContent='Couldn’t reach the sharing service. Check your signal and try again.';return}}
+    save();draw();enrol(id);listen();flush(id);if(D.open&&$('i-me'))invite(id)};
+  $('i').onsubmit=e=>{e.preventDefault();const n=$('i-me').value.trim();if(!n)return;S.me=n;go()};
+  if(S.me)go()};
 $('share').onclick=sharing;
 
 /* ---------- Joining from an invite ---------- */
@@ -314,14 +335,14 @@ const join=async id=>{
   open('<h2>Opening the list…</h2>');let b,err='Couldn’t reach the list. Check your signal and try again.';
   try{const r=await fetch(url(id));if(r.ok){b=await r.json();if(!isO(b)||!isO(b.meta))err='That list isn’t online any more. Ask for a new invite.'}}catch{}
   if(!isO(b?.meta)){start();open(`<h2>Can’t join yet</h2><p>${err}</p><div class="btns"><button data-x>Close</button><button class="go" id="again">Try again</button></div>`);$('again').onclick=()=>join(id);return}
-  open(`<form id="f"><h2>Join ${esc(b.meta.name)}</h2><p>You’ll see changes as they happen, and so will everyone else on the list.</p><label>Your name<input id="f-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="So people know who added what"></label><div class="btns"><button type="button" data-x>Not now</button><button class="go">Join list</button></div></form>`);
+  open(`<form id="f"><h2>Join ${esc(b.meta.name)}</h2><p>You’ll see changes as they happen, and so will everyone else on the list.</p><label>Your name<input id="f-me" maxlength="40" autocomplete="given-name" required value="${esc(S.me)}" placeholder="So people know who added what"></label><div class="btns"><button type="button" data-x>Not now</button><button class="go">Join list</button></div></form>`);
   D.addEventListener('close',()=>start(),{once:true});
-  $('f').onsubmit=e=>{e.preventDefault();S.me=$('f-me').value.trim();S.lists[id]={shared:true,base:b,pend:{}};S.cur=id;save();shut();draw();listen()}};
+  $('f').onsubmit=e=>{e.preventDefault();S.me=$('f-me').value.trim();S.lists[id]={shared:true,base:b,pend:{}};S.cur=id;save();shut();draw();enrol(id);listen()}};
 const start=()=>{if(!Object.keys(S.lists).length){S.cur=make('Shopping','shop');make('To do','todo')}if(!S.lists[S.cur])S.cur=Object.keys(S.lists)[0];save();draw();listen()};
 const hash=()=>{const m=/^#join-([A-Za-z0-9]{22})$/.exec(location.hash);if(!m)return false;try{history.replaceState(null,'',location.pathname+location.search)}catch{}join(m[1]);return true};
 addEventListener('hashchange',hash);
-read();if(Object.keys(S.lists).length)start();if(!hash()&&!Object.keys(S.lists).length)start();
-flushAll();
+read();if(!S.dev)S.dev=rnd(10);if(Object.keys(S.lists).length)start();if(!hash()&&!Object.keys(S.lists).length)start();
+flushAll();refresh();
 if(!preview&&'serviceWorker'in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.()}
 }
 </script>
