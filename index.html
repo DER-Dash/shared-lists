@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <title>Shared lists</title>
 <meta name="claude:search" content="A phone-friendly shopping list and to-do list app. People add items, tick them off, see shopping sorted by supermarket aisle and jobs sorted by due date, and send a list by WhatsApp or another messaging app. Bright yellow header with folder tabs, one per list. Also known as a grocery list, task list or family list.">
 <meta name="theme-color" content="#ffd21f">
@@ -44,6 +44,8 @@ header :focus-visible{outline-color:var(--on)}
 #tabs button{flex:none;border-radius:12px 12px 0 0;background:#0000001a;max-width:220px;padding-inline:14px}
 #tabs button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tabs [aria-selected=true]{background:var(--bg);color:var(--ink)}
+/* Keyboard open: keep the tabs and give the rest of the space to the list */
+.kb header{padding-top:4px}.kb .top{display:none}.kb #tabs{margin-top:0}.kb #list{padding-block:10px}.kb section{margin-bottom:14px}.kb footer{padding-block:8px}.kb #toast{bottom:74px}
 #tabs b{font-size:14px;font-weight:600;opacity:.75}
 </style>
 <header>
@@ -71,6 +73,7 @@ section{break-inside:avoid;margin-bottom:22px}
 .row .text{flex:1;justify-content:flex-start;text-align:start;padding:8px 0;overflow-wrap:anywhere}
 .text span{flex:1}.text small{display:block;font-size:14px;color:var(--dim)}
 .text b{flex:none;font-weight:600;padding-inline:8px}
+.fresh{animation:fresh 1.6s ease-out}@keyframes fresh{from{background:var(--sun)}}
 .done .text span{color:var(--dim)}.done .text em{text-decoration:line-through}.text em{font-style:normal}
 .empty{column-span:all;text-align:center;padding:7vh 12px;max-width:440px;margin:auto}
 .empty svg{width:120px;height:120px;stroke-width:1.1}
@@ -103,7 +106,7 @@ textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
 </style>
 <footer>
   <div id="chips" aria-label="Suggestions"></div>
-  <form id="add"><input id="new" autocomplete="off" enterkeyhint="done" aria-label="Add to this list"><button class="go">Add</button></form>
+  <form id="add"><input id="new" autocomplete="off" enterkeyhint="done" aria-label="Add to this list"><button class="go" id="go">Add</button></form>
 </footer>
 <div id="toast" role="status" hidden><span></span><button>Undo</button></div>
 <dialog id="dlg" tabindex="-1" autofocus></dialog>
@@ -215,16 +218,28 @@ $('toast').lastChild.onclick=()=>{$('toast').hidden=true;undo?.()};
 const parse=(text,todo)=>text.split(todo?/\n/:/[,\n]/).map(s=>s.replace(/^\s*\[\d[^\]]*\]\s*[^:]{1,40}:\s*/,'').trim()).filter(s=>s&&!/^\*.*\*$/.test(s)&&!/^https?:\S+$/.test(s))
   .map(s=>s.replace(/^(?:[-•*–☐☑✅✔✓□]\uFE0F?|\[[ x]?\]|\d+[.)](?=\s))\s*/i,'').trim()).filter(Boolean)
   .map(s=>{let m,qty=1;if(!todo&&(m=/^(\d{1,3})\s*[x×]\s*(\S.*)$/i.exec(s)))[,qty,s]=m;else if(!todo&&(m=/^(.*\S)\s*[x×]\s*(\d{1,3})$/i.exec(s)))[,s,qty]=m;return{text:(s[0].toUpperCase()+s.slice(1)).slice(0,300),qty:Math.max(1,+qty)}});
-const add=text=>{const id=S.cur,v=view(cur()),todo=v.meta.kind==='todo',ch={},back={},have=items(v);let n=0,dup='';
-  parse(text,todo).slice(0,200).forEach((x,k)=>{const key=low(x.text),old=!todo&&have.find(i=>low(i.text)===key);
+const add=text=>{const id=S.cur,v=view(cur()),todo=v.meta.kind==='todo',ch={},back={},have=items(v);let n=0,dup='';last='';
+  parse(text,todo).slice(0,200).forEach((x,k)=>{const key=low(x.text),old=!todo&&have.find(i=>low(i.text)===key);if(old)last=old.id;
     if(!todo){const f=S.freq[key]||{n:0};S.freq[key]={text:x.text,n:f.n+1}}
     if(old){if(!old.done&&(x.qty===1||x.qty===old.qty)){dup=old.text;return}
       ch[`items/${old.id}/done`]=null;ch[`items/${old.id}/qty`]=x.qty;back[`items/${old.id}/done`]=old.done??null;back[`items/${old.id}/qty`]=old.qty??1}
-    else{const i={text:x.text,qty:x.qty,t:Date.now()+k,by:S.me};if(!todo)i.aisle=aisleOf(x.text);const iid='i'+rnd(10);ch['items/'+iid]=i;back['items/'+iid]=null;have.push({...i,id:iid})}n++});
-  if(n)write(id,ch);else save();
+    else{const i={text:x.text,qty:x.qty,t:Date.now()+k,by:S.me};if(!todo)i.aisle=aisleOf(x.text);const iid=last='i'+rnd(10);ch['items/'+iid]=i;back['items/'+iid]=null;have.push({...i,id:iid})}n++});
+  if(n)write(id,ch);else save();reveal()?.classList.add('fresh');
   if(n>1)toast(`Added ${n} items`,()=>write(id,back));else if(!n&&dup)toast(`${dup} is already on the list`)};
-$('add').onsubmit=e=>{e.preventDefault();const t=$('new').value;$('new').value='';if(t.trim())add(t);chips();$('new').focus()};
-$('new').oninput=()=>chips();
+// While the keyboard is up, the button says Done when the box is empty, and closes the keyboard.
+const touch=matchMedia('(pointer:coarse)').matches,typing=()=>touch&&document.activeElement===$('new');
+const label=()=>$('go').textContent=typing()&&!$('new').value.trim()?'Done':'Add';
+$('add').onsubmit=e=>{e.preventDefault();const t=$('new').value;$('new').value='';if(t.trim()){add(t);$('new').focus()}else touch?$('new').blur():$('new').focus();chips();label()};
+$('new').oninput=()=>{chips();label()};$('new').onfocus=$('new').onblur=()=>label();
+// Taps on Add, a suggestion or a tick must not shut the keyboard; a tap anywhere else on the list does.
+for(const q of['footer','main'])document.querySelector(q).addEventListener('mousedown',e=>{if(typing()&&e.target!==$('new'))e.preventDefault()});
+document.querySelector('main').addEventListener('click',e=>{if(typing()&&!e.target.closest('.tick'))$('new').blur()});
+let last='';const VV=window.visualViewport,tall={};let kb=false;
+const fit=()=>{if(!VV)return;const h=Math.round(VV.height*VV.scale),w=Math.round(VV.width*VV.scale);tall[w]=Math.max(tall[w]||0,h);
+  const now=tall[w]-h>120&&document.activeElement===$('new'),was=kb;kb=now;document.body.classList.toggle('kb',now);document.body.style.height=now?h+'px':'';if(now)scrollTo(0,0);
+  if(was&&!now&&typing())$('new').blur();if(now&&!was)reveal()};
+fit();VV?.addEventListener('resize',fit);$('new').addEventListener('blur',()=>setTimeout(fit,50));
+const reveal=()=>{const e=last&&$('list').querySelector(`[data-id="${last}"]`);e?.scrollIntoView({block:'center'});return e};
 $('new').onpaste=e=>{const t=e.clipboardData?.getData('text')||'';if(/\n/.test(t.trim())){e.preventDefault();add(t)}};
 $('chips').onclick=e=>{const b=e.target.closest('button');if(b){const p=$('new').value.split(',');p.pop();$('new').value=p.length?p.join(',')+', ':'';add(b.dataset.t);chips()}};
 
