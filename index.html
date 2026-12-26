@@ -111,7 +111,7 @@ textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
 <script>
 {
 /* ---------- Settings: the address of the Firebase Realtime Database ---------- */
-const DB='';   // e.g. https://my-lists-default-rtdb.europe-west1.firebasedatabase.app
+const DB='https://lists-44d87-default-rtdb.europe-west1.firebasedatabase.app';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const KEY='shared-lists-1',preview=/claude/.test(location.hostname),isO=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
