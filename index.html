@@ -57,6 +57,7 @@ header :focus-visible{outline-color:var(--on)}
   </div>
   <div id="tabs" role="tablist" aria-label="Your lists"></div>
 </header>
+<div id="fresh" role="status" hidden><p></p><button></button></div>
 
 <style>
 main{flex:1;overflow-y:auto;overscroll-behavior:contain}
@@ -65,6 +66,7 @@ section{break-inside:avoid;margin-bottom:22px}
 #list h2{font-size:17px;padding-bottom:6px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;align-items:end;gap:8px}
 #list h2.late{color:var(--red);border-color:var(--red)}
 #list h2 button{min-height:44px;margin-block:-10px;background:none;padding-inline:8px;font-family:Figtree,system-ui,sans-serif;font-size:15px}
+#fresh{flex:none;display:flex;align-items:center;gap:12px;justify-content:space-between;background:var(--soft);border-bottom:1px solid var(--line);padding:8px max(16px,calc(50vw - 484px))}#fresh p{margin:0;font-size:16px}#fresh button{flex:none;background:var(--sun);color:var(--on)}.kb #fresh{display:none}
 .row{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
 .row button{background:none;border-radius:0;font-weight:400;min-height:52px}
 .tick{padding:0 12px 0 2px;flex:none}
@@ -118,6 +120,9 @@ textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
 {
 /* ---------- Settings: the address of the Firebase Realtime Database ---------- */
 const DB='https://lists-44d87-default-rtdb.europe-west1.firebasedatabase.app';
+
+/* ---------- Release: raise VER here, in version.json and in sw.js together ---------- */
+const VER=6,NEWS='The app now tells you when there’s an update.';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const KEY='shared-lists-1',preview=/claude/.test(location.hostname),isO=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
@@ -289,7 +294,7 @@ const newList=()=>{open(`<form id="f"><h2>New list</h2><label>Name<input id="f-n
 
 $('opts').onclick=()=>{const id=S.cur,l=cur(),v=view(l);
   open(`<form id="f"><h2>List settings</h2><label>List name<input id="f-name" maxlength="60" required value="${esc(v.meta.name)}"></label>${kinds(v.meta.kind)}<label>Your name<input id="f-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="Shown on items you add"></label>
-  <div class="btns end"><button type="button" class="bad" id="f-del">${l.shared?'Leave this list':'Delete list'}</button><button type="button" data-x>Cancel</button><button class="go">Save</button></div>${l.shared?'<p style="margin-top:12px">Leaving takes it off this device. Everyone else keeps it.</p>':''}</form>`);
+  <div class="btns end"><button type="button" class="bad" id="f-del">${l.shared?'Leave this list':'Delete list'}</button><button type="button" data-x>Cancel</button><button class="go">Save</button></div>${l.shared?'<p style="margin-top:12px">Leaving takes it off this device. Everyone else keeps it.</p>':''}<p style="margin:12px 0 0;font-size:14px">App version ${VER}</p></form>`);
   $('f-del').onclick=()=>{shut();const old=S.lists[id],order=Object.keys(S.lists);if(old.shared&&DB){fetch(url(id)+'?print=silent',{method:'PATCH',body:JSON.stringify({['items/m'+S.dev]:null})}).catch(()=>{});put(old.base,'items/m'+S.dev,null)}delete S.lists[id];if(!Object.keys(S.lists).length)make('Shopping','shop');S.cur=Object.keys(S.lists)[0];save();draw();listen();
     toast(`${l.shared?'Left':'Deleted'} ${v.meta.name}`,()=>{const n={};for(const k of order)if(k===id)n[k]=old;else if(S.lists[k])n[k]=S.lists[k];S.lists={...n,...S.lists};S.cur=id;save();draw();listen();enrol(id)})};
   $('f').onsubmit=e=>{e.preventDefault();const n=$('f-name').value.trim(),k=$('f-kind').value,ch={};if(!n)return;S.me=$('f-me').value.trim();if(n!==v.meta.name)ch['meta/name']=n;
@@ -328,6 +333,13 @@ const invite=id=>{const name=view(S.lists[id]).meta.name;
   if(S.me)go()};
 $('share').onclick=sharing;
 
+/* ---------- Updates ---------- */
+const note=(t,b,f)=>{const e=$('fresh');e.firstChild.textContent=t;e.lastChild.textContent=b;e.lastChild.onclick=f;e.hidden=false};
+const update=async()=>{const b=$('fresh').lastChild;b.disabled=true;b.textContent='Updating…';try{await(await navigator.serviceWorker?.getRegistration())?.update();await fetch(location.pathname,{cache:'reload'})}catch{}location.reload()};
+let looked=0;
+const check=async()=>{if(preview||document.hidden||Date.now()-looked<60000)return;looked=Date.now();try{const j=await(await fetch('version.json?'+looked,{cache:'no-store'})).json();if(j.v>VER)note('A new version is ready.','Update now',update)}catch{}};
+document.addEventListener('visibilitychange',check);addEventListener('online',check);setInterval(check,600000);
+
 /* ---------- Joining from an invite ---------- */
 const join=async id=>{
   if(S.lists[id]){S.cur=id;save();shut();draw();listen();return}
@@ -341,8 +353,8 @@ const join=async id=>{
 const start=()=>{if(!Object.keys(S.lists).length){S.cur=make('Shopping','shop');make('To do','todo')}if(!S.lists[S.cur])S.cur=Object.keys(S.lists)[0];save();draw();listen()};
 const hash=()=>{const m=/^#join-([A-Za-z0-9]{22})$/.exec(location.hash);if(!m)return false;try{history.replaceState(null,'',location.pathname+location.search)}catch{}join(m[1]);return true};
 addEventListener('hashchange',hash);
-read();if(!S.dev)S.dev=rnd(10);if(Object.keys(S.lists).length)start();if(!hash()&&!Object.keys(S.lists).length)start();
-flushAll();refresh();
+read();if(Object.keys(S.lists).length&&S.ver!==VER)note('Updated. '+NEWS,'OK',()=>$('fresh').hidden=true);S.ver=VER;if(!S.dev)S.dev=rnd(10);if(Object.keys(S.lists).length)start();if(!hash()&&!Object.keys(S.lists).length)start();
+flushAll();refresh();check();
 if(!preview&&'serviceWorker'in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.()}
 }
 </script>
