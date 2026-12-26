@@ -1,0 +1,32 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "lists": {
+      "$id": {
+        ".read": "$id.matches(/^[A-Za-z0-9]{22}$/)",
+        ".write": "$id.matches(/^[A-Za-z0-9]{22}$/)",
+        "meta": {
+          "name": { ".validate": "newData.isString() && newData.val().length <= 60" },
+          "kind": { ".validate": "newData.isString() && newData.val().length <= 10" },
+          "$other": { ".validate": false }
+        },
+        "items": {
+          "$item": {
+            "text": { ".validate": "newData.isString() && newData.val().length <= 300" },
+            "note": { ".validate": "newData.isString() && newData.val().length <= 300" },
+            "who": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "by": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "aisle": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "due": { ".validate": "newData.isString() && newData.val().length <= 10" },
+            "qty": { ".validate": "newData.isNumber()" },
+            "t": { ".validate": "newData.isNumber()" },
+            "done": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

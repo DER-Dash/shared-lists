@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shared lists</title>
+<meta name="claude:search" content="A phone-friendly shopping list and to-do list app. People add items, tick them off, see shopping sorted by supermarket aisle and jobs sorted by due date, and send a list by WhatsApp or another messaging app. Bright yellow header with folder tabs, one per list. Also known as a grocery list, task list or family list.">
+<meta name="theme-color" content="#ffd21f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Gabarito:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--sun:light-dark(#ffd21f,#e3b505);--ink:light-dark(#1d1a16,#f3efe6);--bg:light-dark(#fff,#1b1916);--soft:light-dark(#f3f1ec,#2a2722);--line:light-dark(#dedad1,#3d3931);--dim:light-dark(#625c51,#b3ab9c);--red:light-dark(#c42a17,#ff8a75);--on:#1d1a16}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Figtree,system-ui,sans-serif;display:flex;flex-direction:column}
+h1,h2,h3{font-family:Gabarito,Figtree,system-ui,sans-serif;line-height:1.1;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button,.btn{min-height:44px;border:0;border-radius:10px;background:var(--soft);padding:8px 16px;font-weight:600;cursor:pointer;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.go{background:var(--sun);color:var(--on)}
+.bad{color:var(--red);background:none;padding-inline:8px}
+input,select,textarea{min-height:46px;width:100%;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px}
+:focus-visible{outline:3px solid light-dark(#1d1a16,#fff);outline-offset:2px}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--sun);color:var(--on);padding:14px 0 0;flex:none}
+header>div{max-width:1000px;margin:auto;padding-inline:16px}
+.top{display:flex;align-items:center;gap:8px}
+.top>div{flex:1}
+h1{font-size:32px;overflow-wrap:anywhere}
+#state{font-size:14px;margin-top:3px}
+header button{background:none;color:var(--on)}
+header .send{background:var(--on);color:#fff}
+header :focus-visible{outline-color:var(--on)}
+#tabs{display:flex;gap:4px;overflow-x:auto;margin-top:12px;scrollbar-width:none;padding-top:4px}
+#tabs button{flex:none;border-radius:12px 12px 0 0;background:#0000001a;max-width:220px;padding-inline:14px}
+#tabs button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tabs [aria-selected=true]{background:var(--bg);color:var(--ink)}
+#tabs b{font-size:14px;font-weight:600;opacity:.75}
+</style>
+<header>
+  <div class="top">
+    <div><h1 id="title">Shared lists</h1><div id="state" role="status"></div></div>
+    <button id="opts" aria-label="List settings"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+    <button id="share" class="send"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-5 17-4-7z M11 14l9-10"/></svg>Share</button>
+  </div>
+  <div id="tabs" role="tablist" aria-label="Your lists"></div>
+</header>
+
+<style>
+main{flex:1;overflow-y:auto;overscroll-behavior:contain}
+#list{max-width:1000px;margin:auto;padding:18px 16px 28px;columns:360px 2;column-gap:40px}
+section{break-inside:avoid;margin-bottom:22px}
+#list h2{font-size:17px;padding-bottom:6px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;align-items:end;gap:8px}
+#list h2.late{color:var(--red);border-color:var(--red)}
+#list h2 button{min-height:44px;margin-block:-10px;background:none;padding-inline:8px;font-family:Figtree,system-ui,sans-serif;font-size:15px}
+.row{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
+.row button{background:none;border-radius:0;font-weight:400;min-height:52px}
+.tick{padding:0 12px 0 2px;flex:none}
+.tick i{width:26px;height:26px;border:2px solid var(--dim);border-radius:7px;display:grid;place-items:center}
+.tick svg{width:18px;height:18px;stroke-width:3;opacity:0}
+.done .tick i{background:var(--sun);border-color:var(--sun);color:var(--on)}.done .tick svg{opacity:1}
+.row .text{flex:1;justify-content:flex-start;text-align:start;padding:8px 0;overflow-wrap:anywhere}
+.text span{flex:1}.text small{display:block;font-size:14px;color:var(--dim)}
+.text b{flex:none;font-weight:600;padding-inline:8px}
+.done .text span{color:var(--dim)}.done .text em{text-decoration:line-through}.text em{font-style:normal}
+.empty{column-span:all;text-align:center;padding:7vh 12px;max-width:440px;margin:auto}
+.empty svg{width:120px;height:120px;stroke-width:1.1}
+.empty h2#e{border:0;display:block;font-size:26px;margin:14px 0 8px}.empty p{margin:0;color:var(--dim)}
+</style>
+<main><div id="list"></div></main>
+
+<style>
+footer{flex:none;border-top:1px solid var(--line);background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px))}
+footer>*{max-width:1000px;margin:auto;padding-inline:16px}
+#chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:10px}
+#chips button{flex:none;font-weight:400;border-radius:22px}
+#add{display:flex;gap:8px}
+#add button{padding-inline:20px}
+#toast{position:fixed;left:16px;right:16px;bottom:92px;margin:auto;max-width:460px;background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 8px 6px 16px;min-height:52px;display:flex;align-items:center;gap:8px;justify-content:space-between;z-index:5}
+#toast button{background:none;color:inherit;text-decoration:underline}
+dialog{border:0;border-radius:18px;background:var(--bg);color:var(--ink);padding:20px;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto}
+dialog:focus{outline:0}
+dialog::backdrop{background:#0009}
+dialog h2{font-size:24px;margin-bottom:14px;overflow-wrap:anywhere}
+dialog h3{font-size:18px;margin:22px 0 4px}
+dialog p{margin:0 0 10px;color:var(--dim);font-size:16px}
+label{display:block;font-weight:600;font-size:15px;margin-bottom:14px}
+label>input,label>select{margin-top:4px;font-weight:400;font-size:17px}
+.check{display:flex;align-items:center;gap:10px;font-weight:400}.check input{width:22px;min-height:22px;height:22px;margin:0;accent-color:var(--on)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}.btns>*{flex:1 1 auto}
+.end{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+</style>
+<footer>
+  <div id="chips" aria-label="Suggestions"></div>
+  <form id="add"><input id="new" autocomplete="off" enterkeyhint="done" aria-label="Add to this list"><button class="go">Add</button></form>
+</footer>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+<dialog id="dlg" tabindex="-1" autofocus></dialog>
+
+<script>
+{
+/* ---------- Settings: the address of the Firebase Realtime Database ---------- */
+const DB='';   // e.g. https://my-lists-default-rtdb.europe-west1.firebasedatabase.app
+
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const KEY='shared-lists-1',preview=/claude/.test(location.hostname),isO=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
+const rnd=n=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';let s='';while(s.length<n)for(const b of crypto.getRandomValues(new Uint8Array(n)))if(b<a.length*4&&s.length<n)s+=a[b%a.length];return s};
+const clone=o=>JSON.parse(JSON.stringify(o)),low=s=>String(s).trim().toLowerCase();
+const day=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString('en-CA')};
+
+/* ---------- Which aisle ---------- */
+const A={
+'Fruit and veg':'apple,banana,orange,lemon,lime,grape,strawberry,strawberries,raspberries,blueberries,berries,pear,plum,peach,nectarine,melon,mango,pineapple,kiwi,avocado,satsuma,clementine,tomato,potato,sweet potato,onion,spring onion,shallot,garlic,ginger,carrot,parsnip,swede,turnip,leek,celery,cucumber,lettuce,salad,spinach,kale,cabbage,sprout,broccoli,cauliflower,cauli,courgette,aubergine,pepper,chilli,mushroom,sweetcorn,corn on the cob,pea,green bean,asparagus,beetroot,radish,squash,fruit,veg,vegetable,herb,parsley,coriander,basil,mint,thyme,rosemary,rocket',
+'Bakery':'bread,loaf,roll,bap,bagel,croissant,crumpet,muffin,pitta,wrap,naan,baguette,brioche,teacake,cake,scone,doughnut,bun,tortilla,sourdough',
+'Meat and fish':'chicken,beef,mince,steak,pork,lamb,bacon,sausage,ham,gammon,turkey,duck,salami,pepperoni,chorizo,burger,fish,salmon,cod,haddock,prawn,mackerel,meat,joint,pate',
+'Dairy and chilled':'milk,oat milk,soya milk,almond milk,butter,spread,margarine,cheese,cheddar,mozzarella,parmesan,feta,halloumi,yoghurt,yogurt,cream,creme fraiche,egg,houmous,hummus,coleslaw,custard,tofu,quiche,fresh pasta',
+'Frozen':'frozen,ice cream,ice,fish finger,chip,oven chip,ice lolly,ice lollies,waffle,yorkshire pudding',
+'Food cupboard':'pasta,spaghetti,rice,noodle,flour,sugar,salt,black pepper,oil,vinegar,cereal,porridge,oats,weetabix,granola,muesli,bean,baked bean,soup,tuna,stock,stock cube,gravy,sauce,ketchup,mayo,mayonnaise,mustard,passata,pesto,jam,marmalade,honey,peanut butter,marmite,chickpea,lentil,kidney bean,coconut milk,couscous,spice,curry paste,tin,tinned,yeast,baking powder,syrup,raisin,stuffing,olive,pickle,chopped tomatoes',
+'Snacks and treats':'crisp,biscuit,chocolate,sweet,nut,peanut,popcorn,cracker,cereal bar,snack,haribo,mince pie,flapjack',
+'Drinks':'tea,teabag,tea bag,coffee,squash drink,squash bottle,juice,water,cola,coke,lemonade,tonic,beer,lager,cider,wine,prosecco,gin,vodka,whisky,rum,hot chocolate,cordial,fizzy drink,drink',
+'Household':'toilet roll,loo roll,kitchen roll,bin bag,washing up liquid,liquid,washing powder,washing tablet,dishwasher tablet,dishwasher salt,fabric softener,bleach,cleaner,spray,sponge,cloth,foil,cling film,clingfilm,baking paper,battery,batteries,light bulb,bulb,candle,wrapping paper,sellotape,tape,card,stamp,tissue,napkin',
+'Toiletries and health':'toothpaste,toothbrush,shampoo,conditioner,shower gel,soap,deodorant,razor,shaving foam,moisturiser,hand cream,sun cream,suncream,cotton wool,plaster,paracetamol,ibuprofen,calpol,vitamin,mouthwash,floss,tampon,pad',
+'Baby and pets':'nappy,nappies,wipe,baby wipe,baby food,baby milk,formula,cat food,dog food,cat litter,litter,dog treat,bird seed,pet food'};
+const OTHER='Everything else',AISLES=[...Object.keys(A),OTHER];
+const WORDS=Object.entries(A).flatMap(([a,w])=>w.split(',').map(k=>[a,k,new RegExp('\\b'+k+'(s|es)?\\b','g')]));
+// The last word usually says what a thing is: "orange juice" is a drink. Longer matches win a tie.
+const aisleOf=t=>{const s=low(t);if(S.aisles[s])return S.aisles[s];if(/\bfrozen\b/.test(s))return'Frozen';if(/\b(tin(s|ned)?|canned|dried)\b/.test(s))return'Food cupboard';
+  let best=null;for(const[a,k,r]of WORDS)for(const m of s.matchAll(r)){const e=m.index+m[0].length;if(!best||e>best.e||e===best.e&&k.length>best.n)best={a,e,n:k.length}}return best?.a||OTHER};
+
+/* ---------- Saved on this device ---------- */
+let S={me:'',cur:'',lists:{},aisles:{},freq:{}};
+const read=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(isO(j?.lists))S={...S,...j}}catch{}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const put=(o,path,v)=>{const p=path.split('/').filter(Boolean);if(p.some(k=>k==='__proto__'||k==='constructor'))return;const k=p.pop();for(const s of p){if(!isO(o[s])){if(v===null)return;o[s]={}}o=o[s]}if(v===null)delete o[k];else o[k]=clone(v)};
+const view=l=>{const v=clone(l.base);for(const[p,x]of Object.entries(l.pend))put(v,p,x);if(!isO(v.meta))v.meta={};if(!isO(v.items))v.items={};return v};
+const items=v=>Object.entries(v.items).filter(([,i])=>isO(i)&&i.text).map(([id,i])=>({...i,id}));
+const cur=()=>S.lists[S.cur];
+const make=(name,kind)=>{const id=rnd(22);S.lists[id]={shared:false,base:{meta:{name,kind},items:{}},pend:{}};return id};
+// A change is a set of path:value pairs, so two people editing different things never clash.
+const write=(id,ch)=>{const l=S.lists[id];if(!l)return;
+  for(const[p,v]of Object.entries(ch)){
+    if(!l.shared){put(l.base,p,v);continue}
+    for(const k in l.pend)if(k.startsWith(p+'/'))delete l.pend[k];
+    const up=Object.keys(l.pend).find(k=>p.startsWith(k+'/'));
+    if(up){if(isO(l.pend[up]))put(l.pend[up],p.slice(up.length+1),v)}else l.pend[p]=v}
+  save();draw();if(l.shared)flush(id)};
+
+/* ---------- Live sync ---------- */
+const url=id=>`${DB.replace(/\/+$/,'')}/lists/${id}.json`,busy={};
+let es,esId='',live='',retry;
+const flush=async id=>{const l=S.lists[id];if(!DB||!l?.shared||busy[id]||!Object.keys(l.pend).length)return;busy[id]=1;let ok=false;
+  const sent=clone(l.pend);
+  try{const r=await fetch(url(id)+'?print=silent',{method:'PATCH',body:JSON.stringify(sent)});ok=r.ok;if(!ok)live='refused'}catch{live='off'}
+  busy[id]=0;const n=S.lists[id];if(!n)return;
+  if(ok){for(const[p,v]of Object.entries(sent)){put(n.base,p,v);if(JSON.stringify(n.pend[p])===JSON.stringify(v))delete n.pend[p]}if(live!=='gone')live='on';save();draw();if(Object.keys(n.pend).length)flush(id)}
+  else{state();clearTimeout(retry);retry=setTimeout(flushAll,8000)}};
+const flushAll=()=>Object.keys(S.lists).forEach(flush);
+const stop=()=>{es?.close();es=null;esId=''};
+const listen=()=>{const id=S.cur,l=cur();if(!DB||!l?.shared||document.hidden){stop();return}
+  if(esId===id&&es&&es.readyState!==2)return;stop();esId=id;live='';const me=es=new EventSource(url(id));
+  const got=(e,merge)=>{const l=S.lists[id];if(me!==es||!l)return;let m;try{m=JSON.parse(e.data)}catch{return}if(!m)return;
+    if(m.path==='/'&&!merge){if(!isO(m.data)){live='gone';state();return}l.base=m.data}
+    else if(merge)for(const[k,v]of Object.entries(m.data||{}))put(l.base,m.path+'/'+k,v);
+    else put(l.base,m.path,m.data);
+    live='on';save();draw();flush(id)};
+  me.addEventListener('put',e=>got(e));me.addEventListener('patch',e=>got(e,true));
+  me.onerror=()=>{if(me!==es)return;live='off';state();if(me.readyState===2)setTimeout(()=>me===es&&(stop(),listen()),8000)}};
+document.addEventListener('visibilitychange',()=>{listen();if(!document.hidden){draw();flushAll()}});
+addEventListener('online',()=>{stop();listen();flushAll()});
+addEventListener('offline',()=>{live='off';state()});
+addEventListener('storage',e=>{if(e.key===KEY){const c=S.cur;read();if(S.lists[c])S.cur=c;draw()}});
+
+/* ---------- Drawing ---------- */
+const TICK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+const BASKET='<svg viewBox="0 0 24 24"><path d="M3 10h18l-2 10H5z"/><path d="M7 10l4-7M17 10l-4-7M9 13.5v3M12 13.5v3M15 13.5v3"/></svg>',PAD='<svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.5v3M15 2.5v3M8 10l1 1 2-2M13 10h3M8 15l1 1 2-2M13 15h3"/></svg>';
+const state=()=>{const l=cur();if(!l)return;const n=Object.keys(l.pend).length;
+  $('state').textContent=!l.shared?(preview?'Preview: saved on this device only':'Only on this device')
+    :live==='on'&&!n?'Shared, up to date':live==='gone'?'This list is no longer online. Your copy is safe here.':live==='refused'?'Couldn’t save the last change online. Trying again.':live==='off'||!navigator.onLine?'Offline, will catch up':'Shared, updating…'};
+const nice=d=>{if(d===day())return'Today';if(d===day(1))return'Tomorrow';if(d===day(-1))return'Yesterday';const x=new Date(d+'T12:00');return isNaN(x)?'':x.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})};
+const groups=v=>{const open=items(v).filter(i=>!i.done).sort((a,b)=>(a.t||0)-(b.t||0));
+  if(v.meta.kind!=='todo')return AISLES.map(a=>[a,open.filter(i=>(AISLES.includes(i.aisle)?i.aisle:OTHER)===a)]).filter(g=>g[1].length);
+  const g={Overdue:[],Today:[],'Next 7 days':[],Later:[],'No date':[]};open.sort((a,b)=>String(a.due||'').localeCompare(String(b.due||'')));
+  for(const i of open)g[!i.due?'No date':i.due<day()?'Overdue':i.due===day()?'Today':i.due<=day(7)?'Next 7 days':'Later'].push(i);
+  return Object.entries(g).filter(x=>x[1].length)};
+const row=(i,todo)=>{const sub=[todo&&i.due&&i.due!==day()&&nice(i.due),i.who&&'For '+i.who,i.note,cur().shared&&i.by&&i.by!==S.me&&'Added by '+i.by].filter(Boolean).map(esc).join(', ');
+  return`<div class="row${i.done?' done':''}" data-id="${esc(i.id)}"><button class="tick" role="checkbox" aria-checked="${!!i.done}" aria-label="${esc(i.text)}"><i>${TICK}</i></button><button class="text" aria-label="Edit ${esc(i.text)}"><span><em>${esc(i.text)}</em>${sub?`<small>${sub}</small>`:''}</span>${i.qty>1?`<b>×${esc(i.qty)}</b>`:''}</button></div>`};
+const draw=()=>{const l=cur();if(!l)return;const v=view(l),todo=v.meta.kind==='todo',all=items(v),done=all.filter(i=>i.done).sort((a,b)=>(b.done||0)-(a.done||0));
+  $('title').textContent=v.meta.name||'List';state();
+  const keep=$('tabs').scrollLeft;
+  $('tabs').innerHTML=Object.entries(S.lists).map(([id,x])=>{const w=view(x),n=items(w).filter(i=>!i.done).length;return`<button role="tab" data-id="${esc(id)}" aria-selected="${id===S.cur}"><span>${esc(w.meta.name||'List')}</span>${n?`<b>${n}</b>`:''}</button>`}).join('')+'<button data-new aria-label="New list"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>';
+  $('tabs').scrollLeft=keep;
+  $('list').innerHTML=(groups(v).map(([g,x])=>`<section><h2${g==='Overdue'?' class="late"':''}>${g}</h2>${x.map(i=>row(i,todo)).join('')}</section>`).join('')
+    ||`<div class="empty">${todo?PAD:BASKET}<h2 id="e">${done.length?'All done':todo?'Nothing to do yet':'Nothing to buy yet'}</h2><p>${done.length?'Everything on this list is ticked off.':todo?'Add a job below. Tap it afterwards to give it a date or a person.':'Type an item below, or several with commas. You can also paste a whole list from WhatsApp.'}</p></div>`)
+    +(done.length?`<section><h2>Ticked off<button data-clear>Clear ${done.length}</button></h2>${done.map(i=>row(i,todo)).join('')}</section>`:'');
+  $('new').placeholder=todo?'Add a job':'Add milk, eggs, 2 x bread';chips(v)};
+const chips=(v=view(cur()))=>{const q=low($('new').value.split(',').pop()),on=new Set(items(v).filter(i=>!i.done).map(i=>low(i.text)));
+  const c=v.meta.kind==='todo'?[]:Object.entries(S.freq).filter(([k,f])=>!on.has(k)&&(q?k.includes(q)&&k!==q:f.n>1)).sort((a,b)=>b[1].n-a[1].n).slice(0,8);
+  $('chips').hidden=!c.length;$('chips').innerHTML=c.map(([,f])=>`<button data-t="${esc(f.text)}">${esc(f.text)}</button>`).join('')};
+let undo,tt;
+const toast=(t,u)=>{undo=u;const e=$('toast');e.hidden=false;e.firstChild.textContent=t;e.lastChild.hidden=!u;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,6000)};
+$('toast').lastChild.onclick=()=>{$('toast').hidden=true;undo?.()};
+
+/* ---------- Adding ---------- */
+const parse=(text,todo)=>text.split(todo?/\n/:/[,\n]/).map(s=>s.replace(/^\s*\[\d[^\]]*\]\s*[^:]{1,40}:\s*/,'').trim()).filter(s=>s&&!/^\*.*\*$/.test(s)&&!/^https?:\S+$/.test(s))
+  .map(s=>s.replace(/^(?:[-•*–☐☑✅✔✓□]\uFE0F?|\[[ x]?\]|\d+[.)](?=\s))\s*/i,'').trim()).filter(Boolean)
+  .map(s=>{let m,qty=1;if(!todo&&(m=/^(\d{1,3})\s*[x×]\s*(\S.*)$/i.exec(s)))[,qty,s]=m;else if(!todo&&(m=/^(.*\S)\s*[x×]\s*(\d{1,3})$/i.exec(s)))[,s,qty]=m;return{text:(s[0].toUpperCase()+s.slice(1)).slice(0,300),qty:Math.max(1,+qty)}});
+const add=text=>{const id=S.cur,v=view(cur()),todo=v.meta.kind==='todo',ch={},back={},have=items(v);let n=0,dup='';
+  parse(text,todo).slice(0,200).forEach((x,k)=>{const key=low(x.text),old=!todo&&have.find(i=>low(i.text)===key);
+    if(!todo){const f=S.freq[key]||{n:0};S.freq[key]={text:x.text,n:f.n+1}}
+    if(old){if(!old.done&&(x.qty===1||x.qty===old.qty)){dup=old.text;return}
+      ch[`items/${old.id}/done`]=null;ch[`items/${old.id}/qty`]=x.qty;back[`items/${old.id}/done`]=old.done??null;back[`items/${old.id}/qty`]=old.qty??1}
+    else{const i={text:x.text,qty:x.qty,t:Date.now()+k,by:S.me};if(!todo)i.aisle=aisleOf(x.text);const iid='i'+rnd(10);ch['items/'+iid]=i;back['items/'+iid]=null;have.push({...i,id:iid})}n++});
+  if(n)write(id,ch);else save();
+  if(n>1)toast(`Added ${n} items`,()=>write(id,back));else if(!n&&dup)toast(`${dup} is already on the list`)};
+$('add').onsubmit=e=>{e.preventDefault();const t=$('new').value;$('new').value='';if(t.trim())add(t);chips();$('new').focus()};
+$('new').oninput=()=>chips();
+$('new').onpaste=e=>{const t=e.clipboardData?.getData('text')||'';if(/\n/.test(t.trim())){e.preventDefault();add(t)}};
+$('chips').onclick=e=>{const b=e.target.closest('button');if(b){const p=$('new').value.split(',');p.pop();$('new').value=p.length?p.join(',')+', ':'';add(b.dataset.t);chips()}};
+
+/* ---------- Taps on the list ---------- */
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if('new'in b.dataset)return newList();S.cur=b.dataset.id;save();draw();listen();document.querySelector('main').scrollTop=0;$('tabs').querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})};
+$('list').onclick=e=>{const id=S.cur,v=view(cur());
+  if(e.target.closest('[data-clear]')){const gone=Object.entries(v.items).filter(([,i])=>i?.done),ch={},back={};for(const[k,i]of gone){ch['items/'+k]=null;back['items/'+k]=i}write(id,ch);return toast(`Cleared ${gone.length} ticked`,()=>write(id,back))}
+  const r=e.target.closest('.row');if(!r)return;const k=r.dataset.id,i=v.items[k];if(!i)return;
+  if(e.target.closest('.tick')){const was=i.done??null;write(id,{[`items/${k}/done`]:was?null:Date.now()});if(!was)toast(`Ticked off ${i.text}`,()=>write(id,{[`items/${k}/done`]:null}))}
+  else edit(id,k,i,v)};
+
+/* ---------- Dialogs ---------- */
+const D=$('dlg'),open=h=>{D.innerHTML=h;if(!D.open)D.showModal();D.scrollTop=0},shut=()=>D.close();
+D.addEventListener('click',e=>{if(e.target===D||e.target.closest('[data-x]'))shut()});
+const opt=(a,s)=>a.map(x=>`<option${x===s?' selected':''}>${esc(x)}</option>`).join('');
+const edit=(id,k,i,v)=>{const todo=v.meta.kind==='todo',who=[...new Set([S.me,...items(v).flatMap(x=>[x.by,x.who])].filter(Boolean))];
+  open(`<form id="f"><h2>${todo?'Edit job':'Edit item'}</h2><label>${todo?'Job':'Item'}<input id="f-text" maxlength="300" value="${esc(i.text)}" required></label>
+  ${todo?`<label>Due<input id="f-due" type="date" value="${esc(i.due)}"></label><div class="btns" style="margin:-4px 0 14px">${[['Today',day()],['Tomorrow',day(1)],['Next week',day(7)],['No date','']].map(([t,d])=>`<button type="button" data-due="${d}">${t}</button>`).join('')}</div>`
+   :`<div class="two"><label>How many<input id="f-qty" type="number" inputmode="numeric" min="1" max="999" value="${esc(i.qty||1)}"></label><label>Aisle<select id="f-aisle">${opt(AISLES,i.aisle||OTHER)}</select></label></div>`}
+  <label>${todo?'Who’s doing it':'Who it’s for'}<input id="f-who" maxlength="40" list="names" value="${esc(i.who)}"></label><datalist id="names">${who.map(w=>`<option value="${esc(w)}">`).join('')}</datalist>
+  <label>Note<input id="f-note" maxlength="300" value="${esc(i.note)}"></label>
+  <div class="btns end"><button type="button" class="bad" id="f-del">Delete</button><button type="button" data-x>Cancel</button><button class="go">Save</button></div></form>`);
+  D.querySelectorAll('[data-due]').forEach(b=>b.onclick=()=>$('f-due').value=b.dataset.due);
+  $('f-del').onclick=()=>{shut();write(id,{['items/'+k]:null});toast(`Deleted ${i.text}`,()=>write(id,{['items/'+k]:i}))};
+  $('f').onsubmit=e=>{e.preventDefault();const n={text:$('f-text').value.trim(),who:$('f-who').value.trim(),note:$('f-note').value.trim()};if(!n.text)return;
+    if(todo)n.due=$('f-due').value;else{n.qty=Math.max(1,Math.round(+$('f-qty').value||1));n.aisle=$('f-aisle').value;if(n.aisle!==(i.aisle||OTHER))S.aisles[low(n.text)]=n.aisle}
+    const ch={};for(const x in n)if(n[x]!==(i[x]??''))ch[`items/${k}/${x}`]=n[x]===''?null:n[x];shut();if(Object.keys(ch).length)write(id,ch)}};
+
+const kinds=k=>`<label>Type<select id="f-kind"><option value="shop"${k!=='todo'?' selected':''}>Shopping, sorted by aisle</option><option value="todo"${k==='todo'?' selected':''}>To do, sorted by date</option></select></label>`;
+const newList=()=>{open(`<form id="f"><h2>New list</h2><label>Name<input id="f-name" maxlength="60" required placeholder="Big shop, DIY, Holiday"></label>${kinds()}<div class="btns"><button type="button" data-x>Cancel</button><button class="go">Create list</button></div></form>
+  <form id="j" class="end"><h3 style="margin-top:0">Been sent an invite?</h3><p>Paste the link here to open that list in this app.</p><label>Invite link<input id="j-link" autocomplete="off"></label><button class="go">Join list</button><p id="j-msg" role="alert" style="margin-top:10px"></p></form>`);
+  $('f').onsubmit=e=>{e.preventDefault();const n=$('f-name').value.trim();if(!n)return;S.cur=make(n,$('f-kind').value);save();shut();draw();listen()};
+  $('j').onsubmit=e=>{e.preventDefault();const m=/join-([A-Za-z0-9]{22})\b/.exec($('j-link').value);if(m)join(m[1]);else $('j-msg').textContent='That doesn’t look like an invite link. Copy the whole message and try again.'}};
+
+$('opts').onclick=()=>{const id=S.cur,l=cur(),v=view(l);
+  open(`<form id="f"><h2>List settings</h2><label>List name<input id="f-name" maxlength="60" required value="${esc(v.meta.name)}"></label>${kinds(v.meta.kind)}<label>Your name<input id="f-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="Shown on items you add"></label>
+  <div class="btns end"><button type="button" class="bad" id="f-del">${l.shared?'Leave this list':'Delete list'}</button><button type="button" data-x>Cancel</button><button class="go">Save</button></div>${l.shared?'<p style="margin-top:12px">Leaving takes it off this device. Everyone else keeps it.</p>':''}</form>`);
+  $('f-del').onclick=()=>{shut();const old=S.lists[id],order=Object.keys(S.lists);delete S.lists[id];if(!Object.keys(S.lists).length)make('Shopping','shop');S.cur=Object.keys(S.lists)[0];save();draw();listen();
+    toast(`${l.shared?'Left':'Deleted'} ${v.meta.name}`,()=>{const n={};for(const k of order)if(k===id)n[k]=old;else if(S.lists[k])n[k]=S.lists[k];S.lists={...n,...S.lists};S.cur=id;save();draw();listen()})};
+  $('f').onsubmit=e=>{e.preventDefault();const n=$('f-name').value.trim(),k=$('f-kind').value,ch={};if(!n)return;S.me=$('f-me').value.trim();if(n!==v.meta.name)ch['meta/name']=n;
+    if(k!==(v.meta.kind||'shop')){ch['meta/kind']=k;if(k==='shop')for(const i of items(v))if(!i.aisle)ch[`items/${i.id}/aisle`]=aisleOf(i.text)}shut();write(id,ch)}};
+
+/* ---------- Sharing ---------- */
+const asText=(v,all)=>{const todo=v.meta.kind==='todo',line=(i,b)=>`${b} ${i.text}${i.qty>1?' x'+i.qty:''}${[todo&&i.due&&nice(i.due),i.who,i.note].filter(Boolean).map(s=>` (${s})`).join('')}`;
+  const g=groups(v),d=items(v).filter(i=>i.done);
+  return[`*${v.meta.name}*`,...g.map(([n,x])=>(g.length>1||n!=='No date'&&n!==OTHER?`*${n}*\n`:'')+x.map(i=>line(i,'☐')).join('\n')),...(all&&d.length?['*Ticked off*\n'+d.map(i=>line(i,'✅')).join('\n')]:[])].join('\n\n')};
+const ways=(k,subject)=>`<div class="btns" data-ways="${k}" data-s="${esc(subject)}"><a class="btn go" data-w="wa" target="_blank" rel="noopener">WhatsApp</a>${navigator.share&&!preview?'<button type="button" data-w="more">Other apps</button>':'<a class="btn" data-w="sms">Text</a><a class="btn" data-w="mail">Email</a>'}<button type="button" data-w="copy">Copy</button></div>`;
+const wire=(k,get)=>{const w=D.querySelector(`[data-ways=${k}]`),s=w.dataset.s,set=()=>{const t=encodeURIComponent(get());for(const[n,h]of[['wa','https://wa.me/?text='+t],['sms','sms:?&body='+t],['mail',`mailto:?subject=${encodeURIComponent(s)}&body=${t}`]]){const a=w.querySelector(`[data-w=${n}]`);if(a)a.href=h}};set();
+  w.onclick=async e=>{const b=e.target.closest('[data-w]');if(b?.dataset.w==='copy'){let ok=true;try{await navigator.clipboard.writeText(get())}catch{ok=false}b.textContent=ok?'Copied':'Couldn’t copy'}
+    if(b?.dataset.w==='more')navigator.share({title:s,text:get()}).catch(()=>{})};return set};
+const link=id=>location.origin+location.pathname+'#join-'+id;
+const sharing=()=>{const id=S.cur,l=cur(),v=view(l),name=v.meta.name;
+  open(`<h2>Share ${esc(name)}</h2><h3 style="margin-top:0">Keep it in sync</h3><div id="inv"></div>
+  <h3>Send a copy</h3><p>A plain message. It won’t change if the list does.</p><textarea id="s-text" rows="7" aria-label="Message"></textarea>
+  <label class="check"><input type="checkbox" id="s-all">Include ticked items</label>${ways('copy',name)}<div class="btns end"><button data-x>Close</button></div>`);
+  const T=$('s-text'),fill=()=>{T.value=asText(view(S.lists[id]),$('s-all').checked)};fill();const set=wire('copy',()=>T.value);T.oninput=set;$('s-all').onchange=()=>{fill();set()};
+  const invite=()=>{const I=$('inv');
+    if(!DB){I.innerHTML=`<p>${preview?'Live sharing is switched off in this preview.':'Live sharing isn’t set up yet.'} You can still send a copy below.</p>`;return}
+    if(S.lists[id].shared){I.innerHTML='<p>Anyone with this invite can see and change the list. They don’t need an account.</p>'+ways('inv',name);wire('inv',()=>`Join my “${name}” list. Tap to open it, no account needed:\n${link(id)}`);return}
+    I.innerHTML=`<p>Everyone you invite sees changes straight away. This puts the list online, open to anyone who has its private link.</p><form id="i"><label>Your name<input id="i-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="So people know who added what"></label><button class="go">Create invite link</button><p id="i-msg" role="alert" style="margin-top:10px"></p></form>`;
+    $('i').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;S.me=$('i-me').value.trim();const l=S.lists[id];
+      l.shared=true;const sent=clone(l.base);let ok=false;try{ok=(await fetch(url(id)+'?print=silent',{method:'PUT',body:JSON.stringify(sent)})).ok}catch{}
+      if(!ok){l.shared=false;for(const[p,x]of Object.entries(l.pend))put(l.base,p,x);l.pend={};b.disabled=false;$('i-msg').textContent='Couldn’t reach the sharing service. Check your signal and try again.';save();return}
+      save();draw();listen();flush(id);invite()}};
+  invite()};
+$('share').onclick=sharing;
+
+/* ---------- Joining from an invite ---------- */
+const join=async id=>{
+  if(S.lists[id]){S.cur=id;save();shut();draw();listen();return}
+  if(!DB){start();toast('Live sharing isn’t set up yet');return}
+  open('<h2>Opening the list…</h2>');let b,err='Couldn’t reach the list. Check your signal and try again.';
+  try{const r=await fetch(url(id));if(r.ok){b=await r.json();if(!isO(b)||!isO(b.meta))err='That list isn’t online any more. Ask for a new invite.'}}catch{}
+  if(!isO(b?.meta)){start();open(`<h2>Can’t join yet</h2><p>${err}</p><div class="btns"><button data-x>Close</button><button class="go" id="again">Try again</button></div>`);$('again').onclick=()=>join(id);return}
+  open(`<form id="f"><h2>Join ${esc(b.meta.name)}</h2><p>You’ll see changes as they happen, and so will everyone else on the list.</p><label>Your name<input id="f-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="So people know who added what"></label><div class="btns"><button type="button" data-x>Not now</button><button class="go">Join list</button></div></form>`);
+  D.addEventListener('close',()=>start(),{once:true});
+  $('f').onsubmit=e=>{e.preventDefault();S.me=$('f-me').value.trim();S.lists[id]={shared:true,base:b,pend:{}};S.cur=id;save();shut();draw();listen()}};
+const start=()=>{if(!Object.keys(S.lists).length){S.cur=make('Shopping','shop');make('To do','todo')}if(!S.lists[S.cur])S.cur=Object.keys(S.lists)[0];save();draw();listen()};
+const hash=()=>{const m=/^#join-([A-Za-z0-9]{22})$/.exec(location.hash);if(!m)return false;try{history.replaceState(null,'',location.pathname+location.search)}catch{}join(m[1]);return true};
+addEventListener('hashchange',hash);
+read();if(Object.keys(S.lists).length)start();if(!hash()&&!Object.keys(S.lists).length)start();
+flushAll();
+if(!preview&&'serviceWorker'in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.()}
+}
+</script>
+</body>
+</html>
