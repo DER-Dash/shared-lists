@@ -76,6 +76,7 @@ section{break-inside:avoid;margin-bottom:22px}
 .row .text{flex:1;justify-content:flex-start;text-align:start;padding:8px 0;overflow-wrap:anywhere}
 .text span{flex:1}.text small{display:block;font-size:14px;color:var(--dim)}
 .text b{flex:none;font-weight:600;padding-inline:8px}
+.row .text:first-child{padding-left:2px}
 .fresh{animation:fresh 1.6s ease-out}@keyframes fresh{from{background:var(--sun)}}
 .done .text span{color:var(--dim)}.done .text em{text-decoration:line-through}.text em{font-style:normal}
 .empty{column-span:all;text-align:center;padding:7vh 12px;max-width:440px;margin:auto}
@@ -87,6 +88,8 @@ section{break-inside:avoid;margin-bottom:22px}
 <style>
 footer{flex:none;border-top:1px solid var(--line);background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px))}
 footer>*{max-width:1000px;margin:auto;padding-inline:16px}
+#dates{position:relative}#days{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:10px}#days button{flex:none;font-weight:400;border-radius:22px;min-height:40px;padding:4px 14px}#days [aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+#pick{position:absolute;right:16px;bottom:0;width:1px;min-height:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none}
 #chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:10px}
 #chips button{flex:none;font-weight:400;border-radius:22px}
 #add{display:flex;gap:8px}
@@ -101,7 +104,7 @@ dialog h3{font-size:18px;margin:22px 0 4px}
 dialog p{margin:0 0 10px;color:var(--dim);font-size:16px}
 label{display:block;font-weight:600;font-size:15px;margin-bottom:14px}
 label>input,label>select{margin-top:4px;font-weight:400;font-size:17px}
-.check{display:flex;align-items:center;gap:10px;font-weight:400}.check input{width:22px;min-height:22px;height:22px;margin:0;accent-color:var(--on)}
+.check{display:flex;align-items:center;gap:10px;font-weight:400}.check input{width:22px;min-height:22px;height:22px;margin:0;accent-color:var(--sun)}
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btns>*{flex:1 1 auto}
 .pick{display:block;width:100%;text-align:start;padding:14px 16px;margin-bottom:10px}.pick b{display:block;font-size:18px}.pick span{font-weight:400;font-size:15px}
 ol{margin:0 0 16px;padding-left:22px}li{margin-bottom:4px}
@@ -111,6 +114,7 @@ textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
 </style>
 <footer>
   <div id="chips" aria-label="Suggestions"></div>
+  <div id="dates" hidden><div id="days" role="group" aria-label="Due date for what you add"></div><input id="pick" type="date" tabindex="-1" aria-hidden="true"></div>
   <form id="add"><input id="new" autocomplete="off" enterkeyhint="done" aria-label="Add to this list"><button class="go" id="go">Add</button></form>
 </footer>
 <div id="toast" role="status" hidden><span></span><button>Undo</button></div>
@@ -122,7 +126,7 @@ textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
 const DB='https://lists-44d87-default-rtdb.europe-west1.firebasedatabase.app';
 
 /* ---------- Release: raise VER here, in version.json and in sw.js together ---------- */
-const VER=6,NEWS='The app now tells you when there’s an update.';
+const VER=7,NEWS='You can now turn tick boxes and due dates on or off for each list, and pick a date as you add.';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const KEY='shared-lists-1',preview=/claude/.test(location.hostname),isO=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
@@ -155,6 +159,9 @@ const read=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(isO(j?.list
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const put=(o,path,v)=>{const p=path.split('/').filter(Boolean);if(p.some(k=>k==='__proto__'||k==='constructor'))return;const k=p.pop();for(const s of p){if(!isO(o[s])){if(v===null)return;o[s]={}}o=o[s]}if(v===null)delete o[k];else o[k]=clone(v)};
 const view=l=>{const v=clone(l.base);for(const[p,x]of Object.entries(l.pend))put(v,p,x);if(!isO(v.meta))v.meta={};if(!isO(v.items))v.items={};return v};
+// The list's type and options share one field: "todo" has the usual options, "list:td" spells out ticks and dates.
+const K=v=>{const[b,f]=String(v.meta.kind||'shop').split(':'),base=['todo','list'].includes(b)?b:'shop';return{base,shop:base==='shop',tick:f===undefined||f.includes('t'),due:f===undefined?base==='todo':f.includes('d')}};
+const kindOf=(base,tick,due)=>tick&&due===(base==='todo')?base:base+':'+(tick?'t':'')+(due?'d':'');
 const items=v=>Object.entries(v.items).filter(([,i])=>isO(i)&&i.text).map(([id,i])=>({...i,id}));
 const cur=()=>S.lists[S.cur];
 const make=(name,kind)=>{const id=rnd(22);S.lists[id]={shared:false,base:{meta:{name,kind},items:{}},pend:{}};return id};
@@ -209,24 +216,27 @@ const state=()=>{const l=cur();if(!l)return;const n=Object.keys(l.pend).length;
   $('state').textContent=!l.shared?(preview?'Preview: saved on this device only':'Only you can see this list')
     :live==='on'&&!n?who:live==='gone'?'This list is no longer online. Your copy is safe here.':live==='refused'?'Couldn’t save the last change online. Trying again.':live==='off'||!navigator.onLine?who+'. Offline, will catch up.':who+'. Updating…'};
 const nice=d=>{if(d===day())return'Today';if(d===day(1))return'Tomorrow';if(d===day(-1))return'Yesterday';const x=new Date(d+'T12:00');return isNaN(x)?'':x.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})};
-const groups=v=>{const open=items(v).filter(i=>!i.done).sort((a,b)=>(a.t||0)-(b.t||0));
-  if(v.meta.kind!=='todo')return AISLES.map(a=>[a,open.filter(i=>(AISLES.includes(i.aisle)?i.aisle:OTHER)===a)]).filter(g=>g[1].length);
+const groups=v=>{const o=K(v),open=items(v).filter(i=>!o.tick||!i.done).sort((a,b)=>(a.t||0)-(b.t||0));
+  if(!o.shop&&!o.due)return open.length?[['',open]]:[];
+  if(o.shop)return AISLES.map(a=>[a,open.filter(i=>(AISLES.includes(i.aisle)?i.aisle:OTHER)===a)]).filter(g=>g[1].length);
   const g={Overdue:[],Today:[],'Next 7 days':[],Later:[],'No date':[]};open.sort((a,b)=>String(a.due||'').localeCompare(String(b.due||'')));
   for(const i of open)g[!i.due?'No date':i.due<day()?'Overdue':i.due===day()?'Today':i.due<=day(7)?'Next 7 days':'Later'].push(i);
   return Object.entries(g).filter(x=>x[1].length)};
-const row=(i,todo)=>{const sub=[todo&&i.due&&i.due!==day()&&nice(i.due),i.who&&'For '+i.who,i.note,cur().shared&&i.by&&i.by!==S.me&&'Added by '+i.by].filter(Boolean).map(esc).join(', ');
-  return`<div class="row${i.done?' done':''}" data-id="${esc(i.id)}"><button class="tick" role="checkbox" aria-checked="${!!i.done}" aria-label="${esc(i.text)}"><i>${TICK}</i></button><button class="text" aria-label="Edit ${esc(i.text)}"><span><em>${esc(i.text)}</em>${sub?`<small>${sub}</small>`:''}</span>${i.qty>1?`<b>×${esc(i.qty)}</b>`:''}</button></div>`};
-const draw=()=>{const l=cur();if(!l)return;const v=view(l),todo=v.meta.kind==='todo',all=items(v),done=all.filter(i=>i.done).sort((a,b)=>(b.done||0)-(a.done||0));
+const row=(i,o)=>{const sub=[o.due&&i.due&&(o.shop||i.due!==day())&&nice(i.due),i.who&&'For '+i.who,i.note,cur().shared&&i.by&&i.by!==S.me&&'Added by '+i.by].filter(Boolean).map(esc).join(', ');
+  return`<div class="row${o.tick&&i.done?' done':''}" data-id="${esc(i.id)}">${o.tick?`<button class="tick" role="checkbox" aria-checked="${!!i.done}" aria-label="${esc(i.text)}"><i>${TICK}</i></button>`:''}<button class="text" aria-label="Edit ${esc(i.text)}"><span><em>${esc(i.text)}</em>${sub?`<small>${sub}</small>`:''}</span>${i.qty>1?`<b>×${esc(i.qty)}</b>`:''}</button></div>`};
+const draw=()=>{const l=cur();if(!l)return;const v=view(l),o=K(v),todo=o.base==='todo',all=items(v),done=all.filter(i=>o.tick&&i.done).sort((a,b)=>(b.done||0)-(a.done||0));
   $('title').textContent=v.meta.name||'List';state();
   const keep=$('tabs').scrollLeft;
-  $('tabs').innerHTML=Object.entries(S.lists).map(([id,x])=>{const w=view(x),n=items(w).filter(i=>!i.done).length;return`<button role="tab" data-id="${esc(id)}" aria-selected="${id===S.cur}"><span>${esc(w.meta.name||'List')}</span>${n?`<b>${n}</b>`:''}${x.shared&&people(x)?`<small>with ${esc(people(x))}</small>`:''}</button>`}).join('')+'<button data-new aria-label="New list"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>';
+  $('tabs').innerHTML=Object.entries(S.lists).map(([id,x])=>{const w=view(x),t=K(w).tick,n=items(w).filter(i=>!t||!i.done).length;return`<button role="tab" data-id="${esc(id)}" aria-selected="${id===S.cur}"><span>${esc(w.meta.name||'List')}</span>${n?`<b>${n} ${t?'left':n===1?'item':'items'}</b>`:''}${x.shared&&people(x)?`<small>with ${esc(people(x))}</small>`:''}</button>`}).join('')+'<button data-new aria-label="New list"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>';
   $('tabs').scrollLeft=keep;
-  $('list').innerHTML=(groups(v).map(([g,x])=>`<section><h2${g==='Overdue'?' class="late"':''}>${g}</h2>${x.map(i=>row(i,todo)).join('')}</section>`).join('')
-    ||`<div class="empty">${todo?PAD:BASKET}<h2 id="e">${done.length?'All done':todo?'Nothing to do yet':'Nothing to buy yet'}</h2><p>${done.length?'Everything on this list is ticked off.':todo?'Add a job below. Tap it afterwards to give it a date or a person.':'Type an item below, or several with commas. You can also paste a whole list from WhatsApp.'}</p></div>`)
-    +(done.length?`<section><h2>Ticked off<button data-clear>Clear ${done.length}</button></h2>${done.map(i=>row(i,todo)).join('')}</section>`:'');
-  $('new').placeholder=todo?'Add a job':'Add milk, eggs, 2 x bread';chips(v)};
+  $('list').innerHTML=(groups(v).map(([g,x])=>`<section>${g?`<h2${g==='Overdue'?' class="late"':''}>${g}</h2>`:''}${x.map(i=>row(i,o)).join('')}</section>`).join('')
+    ||`<div class="empty">${o.shop?BASKET:PAD}<h2 id="e">${done.length?'All done':todo?'Nothing to do yet':o.shop?'Nothing to buy yet':'Nothing here yet'}</h2><p>${done.length?'Everything on this list is ticked off.':!o.shop?`Add ${todo?'a job':'an item'} below. Tap it afterwards to add a note or a person.`:'Type an item below, or several with commas. You can also paste a whole list from WhatsApp.'}</p></div>`)
+    +(done.length?`<section><h2>Ticked off<button data-clear>Clear ${done.length}</button></h2>${done.map(i=>row(i,o)).join('')}</section>`:'');
+  $('new').placeholder=todo?'Add a job':o.shop?'Add milk, eggs, 2 x bread':'Add an item';chips(v);dates(o)};
+let when='';const dates=(o=K(view(cur())))=>{const q=[['No date',''],['Today',day()],['Tomorrow',day(1)],['Next week',day(7)]],own=when&&!q.some(x=>x[1]===when);$('dates').hidden=!o.due;if(!o.due)when='';
+  $('days').innerHTML=q.map(([t,d])=>`<button type="button" data-d="${d}" aria-pressed="${d===when}">${t}</button>`).join('')+`<button type="button" data-pick aria-pressed="${!!own}">${own?nice(when):'Pick a date'}</button>`};
 const chips=(v=view(cur()))=>{const q=low($('new').value.split(',').pop()),on=new Set(items(v).filter(i=>!i.done).map(i=>low(i.text)));
-  const c=v.meta.kind==='todo'?[]:Object.entries(S.freq).filter(([k,f])=>!on.has(k)&&(q?k.includes(q)&&k!==q:f.n>1)).sort((a,b)=>b[1].n-a[1].n).slice(0,8);
+  const c=!K(v).shop?[]:Object.entries(S.freq).filter(([k,f])=>!on.has(k)&&(q?k.includes(q)&&k!==q:f.n>1)).sort((a,b)=>b[1].n-a[1].n).slice(0,8);
   $('chips').hidden=!c.length;$('chips').innerHTML=c.map(([,f])=>`<button data-t="${esc(f.text)}">${esc(f.text)}</button>`).join('')};
 let undo,tt;
 const toast=(t,u)=>{undo=u;const e=$('toast');e.hidden=false;e.firstChild.textContent=t;e.lastChild.hidden=!u;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,6000)};
@@ -236,13 +246,14 @@ $('toast').lastChild.onclick=()=>{$('toast').hidden=true;undo?.()};
 const parse=(text,todo)=>text.split(todo?/\n/:/[,\n]/).map(s=>s.replace(/^\s*\[\d[^\]]*\]\s*[^:]{1,40}:\s*/,'').trim()).filter(s=>s&&!/^\*.*\*$/.test(s)&&!/^https?:\S+$/.test(s))
   .map(s=>s.replace(/^(?:[-•*–☐☑✅✔✓□]\uFE0F?|\[[ x]?\]|\d+[.)](?=\s))\s*/i,'').trim()).filter(Boolean)
   .map(s=>{let m,qty=1;if(!todo&&(m=/^(\d{1,3})\s*[x×]\s*(\S.*)$/i.exec(s)))[,qty,s]=m;else if(!todo&&(m=/^(.*\S)\s*[x×]\s*(\d{1,3})$/i.exec(s)))[,s,qty]=m;return{text:(s[0].toUpperCase()+s.slice(1)).slice(0,300),qty:Math.max(1,+qty)}});
-const add=text=>{const id=S.cur,v=view(cur()),todo=v.meta.kind==='todo',ch={},back={},have=items(v);let n=0,dup='';last='';
+const add=text=>{const id=S.cur,v=view(cur()),o=K(v),todo=!o.shop,due=o.due&&when,ch={},back={},have=items(v);let n=0,dup='';last='';
   parse(text,todo).slice(0,200).forEach((x,k)=>{const key=low(x.text),old=!todo&&have.find(i=>low(i.text)===key);if(old)last=old.id;
     if(!todo){const f=S.freq[key]||{n:0};S.freq[key]={text:x.text,n:f.n+1}}
-    if(old){if(!old.done&&(x.qty===1||x.qty===old.qty)){dup=old.text;return}
-      ch[`items/${old.id}/done`]=null;ch[`items/${old.id}/qty`]=x.qty;back[`items/${old.id}/done`]=old.done??null;back[`items/${old.id}/qty`]=old.qty??1}
-    else{const i={text:x.text,qty:x.qty,t:Date.now()+k,by:S.me};if(!todo)i.aisle=aisleOf(x.text);const iid=last='i'+rnd(10);ch['items/'+iid]=i;back['items/'+iid]=null;have.push({...i,id:iid})}n++});
-  if(n)write(id,ch);else save();reveal()?.classList.add('fresh');
+    if(old){if(!old.done&&!due&&(x.qty===1||x.qty===old.qty)){dup=old.text;return}
+      ch[`items/${old.id}/done`]=null;ch[`items/${old.id}/qty`]=x.qty;back[`items/${old.id}/done`]=old.done??null;back[`items/${old.id}/qty`]=old.qty??1;if(due){ch[`items/${old.id}/due`]=due;back[`items/${old.id}/due`]=old.due??null}}
+    else{const i={text:x.text,qty:x.qty,t:Date.now()+k,by:S.me};if(!todo)i.aisle=aisleOf(x.text);if(due)i.due=due;const iid=last='i'+rnd(10);ch['items/'+iid]=i;back['items/'+iid]=null;have.push({...i,id:iid})}n++});
+  when='';
+  if(n)write(id,ch);else{save();dates()}reveal()?.classList.add('fresh');
   if(n>1)toast(`Added ${n} items`,()=>write(id,back));else if(!n&&dup)toast(`${dup} is already on the list`)};
 // While the keyboard is up, the button says Done when the box is empty, and closes the keyboard.
 const touch=matchMedia('(pointer:coarse)').matches,typing=()=>touch&&document.activeElement===$('new');
@@ -259,10 +270,12 @@ const fit=()=>{if(!VV)return;const h=Math.round(VV.height*VV.scale),w=Math.round
 fit();VV?.addEventListener('resize',fit);$('new').addEventListener('blur',()=>setTimeout(fit,50));
 const reveal=()=>{const e=last&&$('list').querySelector(`[data-id="${last}"]`);e?.scrollIntoView({block:'center'});return e};
 $('new').onpaste=e=>{const t=e.clipboardData?.getData('text')||'';if(/\n/.test(t.trim())){e.preventDefault();add(t)}};
+$('days').onclick=e=>{const b=e.target.closest('button');if(!b)return;if('pick'in b.dataset){const p=$('pick');p.value=when||day();p.min='';try{p.showPicker()}catch{p.focus()}return}when=b.dataset.d;dates()};
+$('pick').onchange=()=>{when=$('pick').value;dates();$('new').focus()};
 $('chips').onclick=e=>{const b=e.target.closest('button');if(b){const p=$('new').value.split(',');p.pop();$('new').value=p.length?p.join(',')+', ':'';add(b.dataset.t);chips()}};
 
 /* ---------- Taps on the list ---------- */
-$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if('new'in b.dataset)return newList();S.cur=b.dataset.id;save();draw();listen();document.querySelector('main').scrollTop=0;$('tabs').querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if('new'in b.dataset)return newList();S.cur=b.dataset.id;when='';save();draw();listen();document.querySelector('main').scrollTop=0;$('tabs').querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})};
 $('list').onclick=e=>{const id=S.cur,v=view(cur());
   if(e.target.closest('[data-clear]')){const gone=Object.entries(v.items).filter(([,i])=>i?.done),ch={},back={};for(const[k,i]of gone){ch['items/'+k]=null;back['items/'+k]=i}write(id,ch);return toast(`Cleared ${gone.length} ticked`,()=>write(id,back))}
   const r=e.target.closest('.row');if(!r)return;const k=r.dataset.id,i=v.items[k];if(!i)return;
@@ -273,37 +286,40 @@ $('list').onclick=e=>{const id=S.cur,v=view(cur());
 const D=$('dlg'),open=h=>{D.innerHTML=h;if(!D.open)D.showModal();D.focus();D.scrollTop=0},shut=()=>D.close();
 D.addEventListener('click',e=>{if(e.target===D||e.target.closest('[data-x]'))shut()});
 const opt=(a,s)=>a.map(x=>`<option${x===s?' selected':''}>${esc(x)}</option>`).join('');
-const edit=(id,k,i,v)=>{const todo=v.meta.kind==='todo',who=[...new Set([S.me,...items(v).flatMap(x=>[x.by,x.who])].filter(Boolean))];
+const edit=(id,k,i,v)=>{const o=K(v),todo=o.base==='todo',who=[...new Set([S.me,...items(v).flatMap(x=>[x.by,x.who])].filter(Boolean))];
   open(`<form id="f"><h2>${todo?'Edit job':'Edit item'}</h2><label>${todo?'Job':'Item'}<input id="f-text" maxlength="300" value="${esc(i.text)}" required></label>
-  ${todo?`<label>Due<input id="f-due" type="date" value="${esc(i.due)}"></label><div class="btns" style="margin:-4px 0 14px">${[['Today',day()],['Tomorrow',day(1)],['Next week',day(7)],['No date','']].map(([t,d])=>`<button type="button" data-due="${d}">${t}</button>`).join('')}</div>`
-   :`<div class="two"><label>How many<input id="f-qty" type="number" inputmode="numeric" min="1" max="999" value="${esc(i.qty||1)}"></label><label>Aisle<select id="f-aisle">${opt(AISLES,i.aisle||OTHER)}</select></label></div>`}
+  ${o.due?`<label>Due<input id="f-due" type="date" value="${esc(i.due)}"></label><div class="btns" style="margin:-4px 0 14px">${[['Today',day()],['Tomorrow',day(1)],['Next week',day(7)],['No date','']].map(([t,d])=>`<button type="button" data-due="${d}">${t}</button>`).join('')}</div>`:''}${!o.shop?'':`<div class="two"><label>How many<input id="f-qty" type="number" inputmode="numeric" min="1" max="999" value="${esc(i.qty||1)}"></label><label>Aisle<select id="f-aisle">${opt(AISLES,i.aisle||OTHER)}</select></label></div>`}
   <label>${todo?'Who’s doing it':'Who it’s for'}<input id="f-who" maxlength="40" list="names" value="${esc(i.who)}"></label><datalist id="names">${who.map(w=>`<option value="${esc(w)}">`).join('')}</datalist>
   <label>Note<input id="f-note" maxlength="300" value="${esc(i.note)}"></label>
   <div class="btns end"><button type="button" class="bad" id="f-del">Delete</button><button type="button" data-x>Cancel</button><button class="go">Save</button></div></form>`);
   D.querySelectorAll('[data-due]').forEach(b=>b.onclick=()=>$('f-due').value=b.dataset.due);
   $('f-del').onclick=()=>{shut();write(id,{['items/'+k]:null});toast(`Deleted ${i.text}`,()=>write(id,{['items/'+k]:i}))};
   $('f').onsubmit=e=>{e.preventDefault();const n={text:$('f-text').value.trim(),who:$('f-who').value.trim(),note:$('f-note').value.trim()};if(!n.text)return;
-    if(todo)n.due=$('f-due').value;else{n.qty=Math.max(1,Math.round(+$('f-qty').value||1));n.aisle=$('f-aisle').value;if(n.aisle!==(i.aisle||OTHER))S.aisles[low(n.text)]=n.aisle}
+    if(o.due)n.due=$('f-due').value;if(o.shop){n.qty=Math.max(1,Math.round(+$('f-qty').value||1));n.aisle=$('f-aisle').value;if(n.aisle!==(i.aisle||OTHER))S.aisles[low(n.text)]=n.aisle}
     const ch={};for(const x in n)if(n[x]!==(i[x]??''))ch[`items/${k}/${x}`]=n[x]===''?null:n[x];shut();if(Object.keys(ch).length)write(id,ch)}};
 
-const kinds=k=>`<label>Type<select id="f-kind"><option value="shop"${k!=='todo'?' selected':''}>Shopping, sorted by aisle</option><option value="todo"${k==='todo'?' selected':''}>To do, sorted by date</option></select></label>`;
+const TYPES=[['shop','Shopping, sorted by aisle'],['todo','To do'],['list','Other list']];
+const kinds=(k={base:'shop',tick:true,due:false})=>`<label>Type<select id="f-kind">${TYPES.map(([v,t])=>`<option value="${v}"${v===k.base?' selected':''}>${t}</option>`).join('')}</select></label>
+  <label class="check"><input type="checkbox" id="f-tick"${k.tick?' checked':''}>Tick boxes</label><label class="check"><input type="checkbox" id="f-dates"${k.due?' checked':''}>Due dates</label>`;
+const wireKind=()=>$('f-kind').onchange=()=>{$('f-tick').checked=true;$('f-dates').checked=$('f-kind').value==='todo'};
+const gotKind=()=>kindOf($('f-kind').value,$('f-tick').checked,$('f-dates').checked);
 const newList=()=>{open(`<form id="f"><h2>New list</h2><label>Name<input id="f-name" maxlength="60" required placeholder="Big shop, DIY, Holiday"></label>${kinds()}<div class="btns"><button type="button" data-x>Cancel</button><button class="go">Create list</button></div></form>
   <form id="j" class="end"><h3 style="margin-top:0">Been sent an invite?</h3><p>Paste the link here to open that list in this app.</p><label>Invite link<input id="j-link" autocomplete="off"></label><button class="go">Join list</button><p id="j-msg" role="alert" style="margin-top:10px"></p></form>`);
-  $('f').onsubmit=e=>{e.preventDefault();const n=$('f-name').value.trim();if(!n)return;S.cur=make(n,$('f-kind').value);save();shut();draw();listen()};
+  wireKind();$('f').onsubmit=e=>{e.preventDefault();const n=$('f-name').value.trim();if(!n)return;S.cur=make(n,gotKind());save();shut();draw();listen()};
   $('j').onsubmit=e=>{e.preventDefault();const m=/join-([A-Za-z0-9]{22})\b/.exec($('j-link').value);if(m)join(m[1]);else $('j-msg').textContent='That doesn’t look like an invite link. Copy the whole message and try again.'}};
 
 $('opts').onclick=()=>{const id=S.cur,l=cur(),v=view(l);
-  open(`<form id="f"><h2>List settings</h2><label>List name<input id="f-name" maxlength="60" required value="${esc(v.meta.name)}"></label>${kinds(v.meta.kind)}<label>Your name<input id="f-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="Shown on items you add"></label>
+  open(`<form id="f"><h2>List settings</h2><label>List name<input id="f-name" maxlength="60" required value="${esc(v.meta.name)}"></label>${kinds(K(v))}<label>Your name<input id="f-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="Shown on items you add"></label>
   <div class="btns end"><button type="button" class="bad" id="f-del">${l.shared?'Leave this list':'Delete list'}</button><button type="button" data-x>Cancel</button><button class="go">Save</button></div>${l.shared?'<p style="margin-top:12px">Leaving takes it off this device. Everyone else keeps it.</p>':''}<p style="margin:12px 0 0;font-size:14px">App version ${VER}</p></form>`);
   $('f-del').onclick=()=>{shut();const old=S.lists[id],order=Object.keys(S.lists);if(old.shared&&DB){fetch(url(id)+'?print=silent',{method:'PATCH',body:JSON.stringify({['items/m'+S.dev]:null})}).catch(()=>{});put(old.base,'items/m'+S.dev,null)}delete S.lists[id];if(!Object.keys(S.lists).length)make('Shopping','shop');S.cur=Object.keys(S.lists)[0];save();draw();listen();
     toast(`${l.shared?'Left':'Deleted'} ${v.meta.name}`,()=>{const n={};for(const k of order)if(k===id)n[k]=old;else if(S.lists[k])n[k]=S.lists[k];S.lists={...n,...S.lists};S.cur=id;save();draw();listen();enrol(id)})};
-  $('f').onsubmit=e=>{e.preventDefault();const n=$('f-name').value.trim(),k=$('f-kind').value,ch={};if(!n)return;S.me=$('f-me').value.trim();if(n!==v.meta.name)ch['meta/name']=n;
-    if(k!==(v.meta.kind||'shop')){ch['meta/kind']=k;if(k==='shop')for(const i of items(v))if(!i.aisle)ch[`items/${i.id}/aisle`]=aisleOf(i.text)}shut();write(id,ch);for(const k in S.lists)enrol(k)}};
+  wireKind();$('f').onsubmit=e=>{e.preventDefault();const n=$('f-name').value.trim(),k=gotKind(),ch={};if(!n)return;S.me=$('f-me').value.trim();if(n!==v.meta.name)ch['meta/name']=n;
+    if(k!==(v.meta.kind||'shop')){ch['meta/kind']=k;if($('f-kind').value==='shop')for(const i of items(v))if(!i.aisle)ch[`items/${i.id}/aisle`]=aisleOf(i.text)}shut();write(id,ch);for(const k in S.lists)enrol(k)}};
 
 /* ---------- Sharing ---------- */
-const asText=(v,all)=>{const todo=v.meta.kind==='todo',line=(i,b)=>`${b} ${i.text}${i.qty>1?' x'+i.qty:''}${[todo&&i.due&&nice(i.due),i.who,i.note].filter(Boolean).map(s=>` (${s})`).join('')}`;
-  const g=groups(v),d=items(v).filter(i=>i.done);
-  return[`*${v.meta.name}*`,...g.map(([n,x])=>(g.length>1||n!=='No date'&&n!==OTHER?`*${n}*\n`:'')+x.map(i=>line(i,'☐')).join('\n')),...(all&&d.length?['*Ticked off*\n'+d.map(i=>line(i,'✅')).join('\n')]:[])].join('\n\n')};
+const asText=(v,all)=>{const o=K(v),line=(i,b)=>`${b} ${i.text}${i.qty>1?' x'+i.qty:''}${[o.due&&i.due&&nice(i.due),i.who,i.note].filter(Boolean).map(s=>` (${s})`).join('')}`;
+  const g=groups(v),d=items(v).filter(i=>o.tick&&i.done);
+  return[`*${v.meta.name}*`,...g.map(([n,x])=>(n&&(g.length>1||n!=='No date'&&n!==OTHER)?`*${n}*\n`:'')+x.map(i=>line(i,o.tick?'☐':'•')).join('\n')),...(all&&d.length?['*Ticked off*\n'+d.map(i=>line(i,'✅')).join('\n')]:[])].join('\n\n')};
 const ways=(k,subject)=>`<div class="btns" data-ways="${k}" data-s="${esc(subject)}"><a class="btn go" data-w="wa" target="_blank" rel="noopener">WhatsApp</a>${navigator.share&&!preview?'<button type="button" data-w="more">Other apps</button>':'<a class="btn" data-w="sms">Text</a><a class="btn" data-w="mail">Email</a>'}<button type="button" data-w="copy">${k==='inv'?'Copy link':'Copy'}</button></div>`;
 const wire=(k,get)=>{const w=D.querySelector(`[data-ways=${k}]`),s=w.dataset.s,set=()=>{const t=encodeURIComponent(get());for(const[n,h]of[['wa','https://wa.me/?text='+t],['sms','sms:?&body='+t],['mail',`mailto:?subject=${encodeURIComponent(s)}&body=${t}`]]){const a=w.querySelector(`[data-w=${n}]`);if(a)a.href=h}};set();
   w.onclick=async e=>{const b=e.target.closest('[data-w]');if(b?.dataset.w==='copy'){let ok=true;try{await navigator.clipboard.writeText(get())}catch{ok=false}b.textContent=ok?'Copied':'Couldn’t copy'}
@@ -316,7 +332,7 @@ const sharing=()=>{const id=S.cur,l=cur(),name=view(l).meta.name,w=l.shared&&peo
   <button class="pick" id="p-copy"><b>Send a copy as a message</b><span>Just the text, as it is now. It won’t update.</span></button><div class="btns"><button data-x>Cancel</button></div>`);
   $('p-live').onclick=()=>invite(id);$('p-copy').onclick=()=>copyOf(id)};
 const copyOf=id=>{const name=view(S.lists[id]).meta.name;open(`<h2>Send a copy</h2><p>You can change the wording before you send it.</p><textarea id="s-text" rows="8" aria-label="Message"></textarea>
-  <label class="check"><input type="checkbox" id="s-all">Include ticked items</label>${ways('copy',name)}${BACK}`);
+  <label class="check"${K(view(S.lists[id])).tick?'':' hidden'}><input type="checkbox" id="s-all">Include ticked items</label>${ways('copy',name)}${BACK}`);
   $('back').onclick=sharing;const T=$('s-text'),fill=()=>{T.value=asText(view(S.lists[id]),$('s-all').checked)};fill();const set=wire('copy',()=>T.value);T.oninput=set;$('s-all').onchange=()=>{fill();set()}};
 const invite=id=>{const name=view(S.lists[id]).meta.name;
   if(!DB||preview){open(`<h2>Share the live list</h2><p>Live sharing is switched off here.</p>${BACK}`);$('back').onclick=sharing;return}
