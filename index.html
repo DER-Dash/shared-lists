@@ -237,7 +237,7 @@ $('list').onclick=e=>{const id=S.cur,v=view(cur());
   else edit(id,k,i,v)};
 
 /* ---------- Dialogs ---------- */
-const D=$('dlg'),open=h=>{D.innerHTML=h;if(!D.open)D.showModal();D.scrollTop=0},shut=()=>D.close();
+const D=$('dlg'),open=h=>{D.innerHTML=h;if(!D.open)D.showModal();D.focus();D.scrollTop=0},shut=()=>D.close();
 D.addEventListener('click',e=>{if(e.target===D||e.target.closest('[data-x]'))shut()});
 const opt=(a,s)=>a.map(x=>`<option${x===s?' selected':''}>${esc(x)}</option>`).join('');
 const edit=(id,k,i,v)=>{const todo=v.meta.kind==='todo',who=[...new Set([S.me,...items(v).flatMap(x=>[x.by,x.who])].filter(Boolean))];
