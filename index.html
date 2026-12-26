@@ -38,12 +38,12 @@ header>div{max-width:1000px;margin:auto;padding-inline:16px}
 h1{font-size:32px;overflow-wrap:anywhere}
 #state{font-size:14px;margin-top:3px}
 header button{background:none;color:var(--on)}
-header .send{background:var(--on);color:#fff}
+header .send{background:var(--on);color:var(--sun)}
 header :focus-visible{outline-color:var(--on)}
 #tabs{display:flex;gap:4px;overflow-x:auto;margin-top:12px;scrollbar-width:none;padding-top:4px}
 #tabs button{flex:none;border-radius:12px 12px 0 0;background:#0000001a;max-width:220px;padding-inline:14px}
 #tabs button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#tabs [aria-selected=true]{background:var(--bg);color:var(--ink)}
+#tabs [aria-selected=true]{background:var(--page,var(--bg));color:var(--ink)}
 /* Keyboard open: keep the tabs and give the rest of the space to the list */
 .kb header{padding-top:4px}.kb .top{display:none}.kb #tabs{margin-top:0}.kb #list{padding-block:10px}.kb section{margin-bottom:14px}.kb footer{padding-block:8px}.kb #toast{bottom:74px}
 #tabs{align-items:flex-end}#tabs button{display:inline-grid;grid-template-columns:auto auto;justify-content:start;align-content:center;gap:0 8px}#tabs small{grid-column:1/-1;text-align:start;font-size:13px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:-3px}.kb #tabs small{display:none}
@@ -60,7 +60,7 @@ header :focus-visible{outline-color:var(--on)}
 <div id="fresh" role="status" hidden><p></p><button></button></div>
 
 <style>
-main{flex:1;overflow-y:auto;overscroll-behavior:contain}
+main{background:var(--pat,none) center top/var(--size,auto) var(--page,var(--bg));flex:1;overflow-y:auto;overscroll-behavior:contain}
 #list{max-width:1000px;margin:auto;padding:18px 16px 28px;columns:360px 2;column-gap:40px}
 section{break-inside:avoid;margin-bottom:22px}
 #list h2{font-size:17px;padding-bottom:6px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;align-items:end;gap:8px}
@@ -77,7 +77,7 @@ section{break-inside:avoid;margin-bottom:22px}
 .text span{flex:1}.text small{display:block;font-size:14px;color:var(--dim)}
 .text b{flex:none;font-weight:600;padding-inline:8px}
 .row .text:first-child{padding-left:2px}
-.fresh{animation:fresh 1.6s ease-out}@keyframes fresh{from{background:var(--sun)}}
+.fresh{animation:fresh 1.6s ease-out}@keyframes fresh{from{background:color-mix(in srgb,var(--sun) 50%,var(--bg))}}
 .done .text span{color:var(--dim)}.done .text em{text-decoration:line-through}.text em{font-style:normal}
 .empty{column-span:all;text-align:center;padding:7vh 12px;max-width:440px;margin:auto}
 .empty svg{width:120px;height:120px;stroke-width:1.1}
@@ -108,6 +108,12 @@ label>input,label>select{margin-top:4px;font-weight:400;font-size:17px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btns>*{flex:1 1 auto}
 .pick{display:block;width:100%;text-align:start;padding:14px 16px;margin-bottom:10px}.pick b{display:block;font-size:18px}.pick span{font-weight:400;font-size:15px}
 ol{margin:0 0 16px;padding-left:22px}li{margin-bottom:4px}
+dialog.look{margin-bottom:12px;max-height:62dvh}dialog.look::backdrop{background:#0003}
+.look h3:first-of-type{margin-top:0}.look h3{margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.grid button{flex-direction:column;gap:5px;padding:6px 2px;background:none;font-size:13px;font-weight:400;justify-content:flex-start;border:2px solid transparent}
+.grid i{width:100%;max-width:58px;height:44px;border-radius:9px;border:1px solid var(--line);display:grid;place-items:center}
+.grid [aria-pressed=true],.modes [aria-pressed=true]{border-color:var(--ink);font-weight:600}.modes button{border:2px solid transparent}
 .end{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
 textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
@@ -126,7 +132,7 @@ textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
 const DB='https://lists-44d87-default-rtdb.europe-west1.firebasedatabase.app';
 
 /* ---------- Release: raise VER here, in version.json and in sw.js together ---------- */
-const VER=7,NEWS='You can now turn tick boxes and due dates on or off for each list, and pick a date as you add.';
+const VER=8,NEWS='You can now change the colours and background. Tap ⋯, then Change the look.';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const KEY='shared-lists-1',preview=/claude/.test(location.hostname),isO=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
@@ -154,7 +160,7 @@ const aisleOf=t=>{const s=low(t);if(S.aisles[s])return S.aisles[s];if(/\bfrozen\
   let best=null;for(const[a,k,r]of WORDS)for(const m of s.matchAll(r)){const e=m.index+m[0].length;if(!best||e>best.e||e===best.e&&k.length>best.n)best={a,e,n:k.length}}return best?.a||OTHER};
 
 /* ---------- Saved on this device ---------- */
-let S={me:'',dev:'',cur:'',lists:{},aisles:{},freq:{}};
+let S={me:'',dev:'',look:{},cur:'',lists:{},aisles:{},freq:{}};
 const read=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(isO(j?.lists))S={...S,...j}}catch{}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const put=(o,path,v)=>{const p=path.split('/').filter(Boolean);if(p.some(k=>k==='__proto__'||k==='constructor'))return;const k=p.pop();for(const s of p){if(!isO(o[s])){if(v===null)return;o[s]={}}o=o[s]}if(v===null)delete o[k];else o[k]=clone(v)};
@@ -206,7 +212,7 @@ const listen=()=>{const id=S.cur,l=cur();if(!DB||!l?.shared||document.hidden){st
 document.addEventListener('visibilitychange',()=>{listen();if(!document.hidden){draw();flushAll();refresh()}});
 addEventListener('online',()=>{stop();listen();flushAll()});
 addEventListener('offline',()=>{live='off';state()});
-addEventListener('storage',e=>{if(e.key===KEY){const c=S.cur;read();if(S.lists[c])S.cur=c;draw()}});
+addEventListener('storage',e=>{if(e.key===KEY){const c=S.cur;read();if(S.lists[c])S.cur=c;paint();draw()}});
 
 /* ---------- Drawing ---------- */
 const TICK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
@@ -283,7 +289,7 @@ $('list').onclick=e=>{const id=S.cur,v=view(cur());
   else edit(id,k,i,v)};
 
 /* ---------- Dialogs ---------- */
-const D=$('dlg'),open=h=>{D.innerHTML=h;if(!D.open)D.showModal();D.focus();D.scrollTop=0},shut=()=>D.close();
+const D=$('dlg'),open=h=>{D.className='';D.innerHTML=h;if(!D.open)D.showModal();D.focus();D.scrollTop=0},shut=()=>D.close();
 D.addEventListener('click',e=>{if(e.target===D||e.target.closest('[data-x]'))shut()});
 const opt=(a,s)=>a.map(x=>`<option${x===s?' selected':''}>${esc(x)}</option>`).join('');
 const edit=(id,k,i,v)=>{const o=K(v),todo=o.base==='todo',who=[...new Set([S.me,...items(v).flatMap(x=>[x.by,x.who])].filter(Boolean))];
@@ -310,8 +316,8 @@ const newList=()=>{open(`<form id="f"><h2>New list</h2><label>Name<input id="f-n
 
 $('opts').onclick=()=>{const id=S.cur,l=cur(),v=view(l);
   open(`<form id="f"><h2>List settings</h2><label>List name<input id="f-name" maxlength="60" required value="${esc(v.meta.name)}"></label>${kinds(K(v))}<label>Your name<input id="f-me" maxlength="40" autocomplete="given-name" value="${esc(S.me)}" placeholder="Shown on items you add"></label>
-  <div class="btns end"><button type="button" class="bad" id="f-del">${l.shared?'Leave this list':'Delete list'}</button><button type="button" data-x>Cancel</button><button class="go">Save</button></div>${l.shared?'<p style="margin-top:12px">Leaving takes it off this device. Everyone else keeps it.</p>':''}<p style="margin:12px 0 0;font-size:14px">App version ${VER}</p></form>`);
-  $('f-del').onclick=()=>{shut();const old=S.lists[id],order=Object.keys(S.lists);if(old.shared&&DB){fetch(url(id)+'?print=silent',{method:'PATCH',body:JSON.stringify({['items/m'+S.dev]:null})}).catch(()=>{});put(old.base,'items/m'+S.dev,null)}delete S.lists[id];if(!Object.keys(S.lists).length)make('Shopping','shop');S.cur=Object.keys(S.lists)[0];save();draw();listen();
+  <div class="btns end"><button type="button" class="bad" id="f-del">${l.shared?'Leave this list':'Delete list'}</button><button type="button" data-x>Cancel</button><button class="go">Save</button></div>${l.shared?'<p style="margin-top:12px">Leaving takes it off this device. Everyone else keeps it.</p>':''}<div class="btns end"><button type="button" id="f-look">Change the look of the app</button></div><p style="margin:12px 0 0;font-size:14px">App version ${VER}</p></form>`);
+  $('f-look').onclick=looks;$('f-del').onclick=()=>{shut();const old=S.lists[id],order=Object.keys(S.lists);if(old.shared&&DB){fetch(url(id)+'?print=silent',{method:'PATCH',body:JSON.stringify({['items/m'+S.dev]:null})}).catch(()=>{});put(old.base,'items/m'+S.dev,null)}delete S.lists[id];if(!Object.keys(S.lists).length)make('Shopping','shop');S.cur=Object.keys(S.lists)[0];save();draw();listen();
     toast(`${l.shared?'Left':'Deleted'} ${v.meta.name}`,()=>{const n={};for(const k of order)if(k===id)n[k]=old;else if(S.lists[k])n[k]=S.lists[k];S.lists={...n,...S.lists};S.cur=id;save();draw();listen();enrol(id)})};
   wireKind();$('f').onsubmit=e=>{e.preventDefault();const n=$('f-name').value.trim(),k=gotKind(),ch={};if(!n)return;S.me=$('f-me').value.trim();if(n!==v.meta.name)ch['meta/name']=n;
     if(k!==(v.meta.kind||'shop')){ch['meta/kind']=k;if($('f-kind').value==='shop')for(const i of items(v))if(!i.aisle)ch[`items/${i.id}/aisle`]=aisleOf(i.text)}shut();write(id,ch);for(const k in S.lists)enrol(k)}};
@@ -349,6 +355,46 @@ const invite=id=>{const name=view(S.lists[id]).meta.name;
   if(S.me)go()};
 $('share').onclick=sharing;
 
+/* ---------- The look, kept on this device ---------- */
+// name, light, dark, text on it
+const INK='#1d1a16',COLOURS=[['Yellow','#ffd21f','#e3b505',INK],['Coral','#ff9079','#e8765f',INK],['Pink','#ffa9cb','#e089ae',INK],['Lilac','#c6b5ff','#a692ea',INK],['Sky','#84cdf7','#58aedd',INK],['Mint','#86dfba','#57bd95',INK],['Red','#b3202c','#b02a36','#fff'],['Navy','#1f3a6e','#38599b','#fff'],['Forest','#1f5c43','#2b7355','#fff'],['Slate','#3f4854','#525d6b','#fff']];
+const tile=(w,h,c,o,x)=>[`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><g fill="none" stroke="${c}" stroke-opacity="${o}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${x}</g></svg>`)}")`,`${w}px ${h}px`];
+const at=(x,y,d,t=0)=>`<path transform="translate(${x} ${y}) rotate(${t} 12 12)" d="${d}"/>`;
+const APPLE='M12 7c-3-3-9-1-8 6 1 5 4 8 8 6 4 2 7-1 8-6 1-7-5-9-8-6zM12 7c0-2 1-4 3-5',CARROT='M4 21c1-6 4-11 9-12 3 3 2 4 1 5-2 4-6 6-10 7zM15 9l5-4M15 9V3M15 9h6',MILK='M7 21V9l3-4V2h5v3l3 4v12zM7 13h11',LOAF='M4 20V11C1 8 4 4 8 5h8c4-1 7 3 4 6v9zM9 10v3M14 10v3',
+  LEAF='M4 20C3 9 10 3 21 3c0 11-6 18-17 17zM4 20l9-9',STAR='M12 2l3 6.500 7 .9-5 4.900 1.300 7L12 17.900 5.700 21.300 7 14.300 2 9.400l7-.9z',HEART='M12 21C4 15 1 11 3 7c2-4 7-4 9 0 2-4 7-4 9 0 2 4-1 8-9 14z';
+const BACKS={Plain:()=>[],Tint:()=>[],
+  Dots:(c,o)=>tile(26,26,c,o,`<circle cx="13" cy="13" r="2.600" fill="${c}" fill-opacity="${o}" stroke="none"/>`),
+  Squares:(c,o)=>tile(26,26,c,o,'<path stroke-width="1.400" d="M0 .7h26M.7 0v26"/>'),
+  Gingham:(c,o)=>tile(40,40,c,o,`<path fill="${c}" fill-opacity="${o*.45}" stroke="none" d="M0 0h20v40H0z"/><path fill="${c}" fill-opacity="${o*.45}" stroke="none" d="M0 0h40v20H0z"/>`),
+  Waves:(c,o)=>tile(48,24,c,o,'<path d="M0 12c8-9 16-9 24 0s16 9 24 0"/>'),
+  Food:(c,o)=>tile(132,132,c,o,at(10,12,APPLE)+at(76,8,CARROT)+at(42,46,MILK,8)+at(100,56,APPLE,-14)+at(8,84,LOAF,-6)+at(72,92,LOAF,8)),
+  Leaves:(c,o)=>tile(96,96,c,o,at(8,8,LEAF)+at(56,20,LEAF,95)+at(20,56,LEAF,200)+at(66,64,LEAF,-25)),
+  Stars:(c,o)=>tile(92,92,c,o,at(8,10,STAR,-8)+at(56,56,STAR,14)+'<circle cx="68" cy="22" r="1.500"/><circle cx="22" cy="68" r="1.500"/>'),
+  Hearts:(c,o)=>tile(84,84,c,o,at(8,8,HEART,-10)+at(50,48,HEART,12))};
+const PHOTO=KEY+'-photo',photo=()=>{try{return localStorage.getItem(PHOTO)||''}catch{return''}};
+const night=matchMedia('(prefers-color-scheme: dark)'),isDark=()=>S.look.mode?S.look.mode==='dark':night.matches;
+const shade=(n=S.look.colour)=>{const c=COLOURS.find(x=>x[0]===n)||COLOURS[0];return{c:c[isDark()?2:1],on:c[3]}};
+const paper=(n,c)=>{const d=isDark();if(n==='Photo'){const p=photo(),v=d?'#1b1916cc':'#ffffffc4';return p?[`linear-gradient(${v},${v}),url("${p}")`,'cover','']:['none','auto','']}
+  const[i='none',z='auto']=(BACKS[n]||BACKS.Plain)(c,d?.3:COLOURS.some(x=>x[1]===c&&x[3]!==INK)?.2:.34);return[i,z,n==='Tint'?`color-mix(in srgb,${c} ${d?16:18}%,var(--bg))`:'']};
+const paint=()=>{if(!isO(S.look))S.look={};const R=document.documentElement,{c,on}=shade(),[i,z,g]=paper(S.look.back,c);if(!preview)S.look.mode?R.dataset.theme=S.look.mode:delete R.dataset.theme;
+  R.style.setProperty('--sun',c);R.style.setProperty('--on',on);R.style.setProperty('--pat',i);R.style.setProperty('--size',z);g?R.style.setProperty('--page',g):R.style.removeProperty('--page');document.querySelector('meta[name=theme-color]').content=c};
+night.addEventListener('change',paint);
+const looks=()=>{const{c}=shade(),P=n=>`aria-pressed="${n}"`,back=S.look.back||'Plain',mode=S.look.mode||'';
+  const y=D.classList.contains('look')?D.scrollTop:0;
+  open(`<h2>Change the look</h2><h3>Colour</h3><div class="grid">${COLOURS.map(x=>`<button data-c="${x[0]}" ${P(x[0]===(S.look.colour||'Yellow'))}><i style="background:${x[isDark()?2:1]}"></i>${x[0]}</button>`).join('')}</div>
+  <h3>Background</h3><div class="grid">${[...Object.keys(BACKS),...(photo()?['Photo']:[])].map(n=>`<button data-b="${n}" ${P(n===back)}><i></i>${n}</button>`).join('')}</div>
+  <input type="file" id="file" accept="image/*" hidden><div class="btns" style="margin-top:8px"><button id="own">${photo()?'Choose a different photo':'Use my own photo'}</button></div><p id="p-msg" role="alert" style="margin:6px 0 0"></p>
+  <h3>Light or dark</h3><div class="btns modes">${[['','Match phone'],['light','Light'],['dark','Dark']].map(([m,t])=>`<button data-m="${m}" ${P(m===mode)}>${t}</button>`).join('')}</div>
+  <p style="margin:16px 0 10px">This only changes this device. People you share with choose their own.</p><div class="btns"><button id="plain">Reset</button><button class="go" data-x>Done</button></div>`);
+  D.classList.add('look');D.scrollTop=y;
+  D.querySelectorAll('[data-b]').forEach(b=>{const[i,z,g]=paper(b.dataset.b,c),e=b.firstChild.style;e.background=g||'var(--bg)';e.backgroundImage=i;e.backgroundSize=z==='cover'?'cover':'auto';e.backgroundPosition=z==='cover'?'center':'0 0'});
+  const set=o=>{S.look={...S.look,...o};save();paint();looks()};
+  D.querySelectorAll('.grid button,.modes button').forEach(b=>b.onclick=()=>{const d=b.dataset;set('c'in d?{colour:d.c}:'b'in d?{back:d.b}:{mode:d.m})});
+  $('plain').onclick=()=>{S.look={};save();paint();looks()};$('own').onclick=()=>$('file').click();
+  $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;const say=t=>{if($('p-msg'))$('p-msg').textContent=t};say('Adding your photo…');
+    let u;try{const m=new Image();u=URL.createObjectURL(f);m.src=u;await m.decode();const k=Math.min(1,1400/Math.max(m.naturalWidth,m.naturalHeight)),v=document.createElement('canvas');v.width=Math.round(m.naturalWidth*k);v.height=Math.round(m.naturalHeight*k);const x=v.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,v.width,v.height);x.drawImage(m,0,0,v.width,v.height);
+      localStorage.setItem(PHOTO,v.toDataURL('image/jpeg',.72));if(D.classList.contains('look')&&D.open)set({back:'Photo'});else{S.look.back='Photo';save();paint()}}catch{say('Couldn’t use that photo. Try another one.')}finally{if(u)URL.revokeObjectURL(u)}}};
+
 /* ---------- Updates ---------- */
 const note=(t,b,f)=>{const e=$('fresh');e.firstChild.textContent=t;e.lastChild.textContent=b;e.lastChild.onclick=f;e.hidden=false};
 const update=async()=>{const b=$('fresh').lastChild;b.disabled=true;b.textContent='Updating…';try{await(await navigator.serviceWorker?.getRegistration())?.update();await fetch(location.pathname,{cache:'reload'})}catch{}location.reload()};
@@ -369,7 +415,7 @@ const join=async id=>{
 const start=()=>{if(!Object.keys(S.lists).length){S.cur=make('Shopping','shop');make('To do','todo')}if(!S.lists[S.cur])S.cur=Object.keys(S.lists)[0];save();draw();listen()};
 const hash=()=>{const m=/^#join-([A-Za-z0-9]{22})$/.exec(location.hash);if(!m)return false;try{history.replaceState(null,'',location.pathname+location.search)}catch{}join(m[1]);return true};
 addEventListener('hashchange',hash);
-read();if(Object.keys(S.lists).length&&S.ver!==VER)note('Updated. '+NEWS,'OK',()=>$('fresh').hidden=true);S.ver=VER;if(!S.dev)S.dev=rnd(10);if(Object.keys(S.lists).length)start();if(!hash()&&!Object.keys(S.lists).length)start();
+read();if(Object.keys(S.lists).length&&S.ver!==VER)note('Updated. '+NEWS,'OK',()=>$('fresh').hidden=true);S.ver=VER;paint();if(!S.dev)S.dev=rnd(10);if(Object.keys(S.lists).length)start();if(!hash()&&!Object.keys(S.lists).length)start();
 flushAll();refresh();check();
 if(!preview&&'serviceWorker'in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.()}
 }
