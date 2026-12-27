@@ -136,10 +136,10 @@ textarea{font-size:16px;resize:vertical;margin-bottom:10px;display:block}
 {
 /* ---------- Settings: the address of the Firebase Realtime Database ---------- */
 const DB='https://lists-44d87-default-rtdb.europe-west1.firebasedatabase.app';
-const RELAY='';   // Address of the Google Script that passes on notifications (google/Notifier.gs). Empty: notifications are hidden.
+const RELAY='https://script.google.com/macros/s/AKfycbx8kNA-hDPa68kC26MfaV_-xoeFrEsDDJp7dSqBEXRNTy0XGzU1mPwwBJ6dD4cL98SvCg/exec';   // Address of the Google Script that passes on notifications (google/Notifier.gs). Empty: notifications are hidden.
 
 /* ---------- Release: raise VER here, in version.json and in sw.js together ---------- */
-const VER=10,NEWS='New: back up your lists, search, drag to reorder, and take people off a list. Tap ⋯ to find backup.';
+const VER=11,NEWS='Notifications are here. Tap ⋯ on a shared list to be told when someone adds to it, or to set a daily reminder.';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const KEY='shared-lists-1',preview=/claude/.test(location.hostname),isO=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
